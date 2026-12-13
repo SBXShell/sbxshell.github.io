@@ -1,0 +1,398 @@
+# sbxshell — complete reference
+
+> sbxshell runs a Windows program, usually a shell, under a restricted copy of your own token and confines its writes to the folders you name — no virtual machine, no container, no driver and no administrator rights.
+
+- Canonical URL: https://sbxshell.github.io/
+- Source: https://github.com/SBXShell/SBXShell
+- Releases: https://github.com/SBXShell/SBXShell/releases
+- Version described: sbxshell 0.1.x
+- Last updated: 14 December 2026
+- License status: source-available, dual-licensed (see §10)
+
+This file is the whole site as one Markdown document, for retrieval in a single
+request. If it and the site disagree, the site wins; if the site and the source
+code disagree, the source wins.
+
+## 1. What sbxshell is
+
+sbxshell is a Windows command-line tool that runs a child process — normally an
+interactive shell — under a **restricted copy of the caller's own token**, with
+optional mandatory integrity labels on named folders and a per-path capability
+write allowlist.
+
+It is a **file-system write sandbox**. It confines writes and nothing else.
+
+It is not a virtual machine, not a container, not a kernel driver, and it needs
+no administrator rights. It is a single static `.exe` written in Go with no CGo;
+the only dependency is `golang.org/x/sys/windows`.
+
+Typical invocation:
+
+```powershell
+sbxshell -path "D:\work\scratch" -integrity low -label low -exec cmd.exe
+```
+
+A write inside a granted folder succeeds. A write outside every granted folder
+returns `Access is denied` — including into *another* sbxshell sandbox's folder.
+Reads behave exactly as they do for the caller.
+
+Supported platforms: Windows 10 and Windows 11, amd64 and arm64, every edition
+including Home.
+
+## 2. What it confines
+
+Confinement takes two independent settings plus one optional layer.
+
+| Layer | Stops | Does not stop |
+| --- | --- | --- |
+| Low integrity label on the granted paths | Writing **up** to Medium or High objects | Writing to any other Low object |
+| Capability SID allowlist | Writing to **any** path not granted, Low or not | A path that was granted |
+| Restricted token | Privileges the child would otherwise use | Reads, network, registry |
+
+Behaviour with a folder granted and `-label low` in force:
+
+| Action by the sandboxed child | Result |
+| --- | --- |
+| Write a file inside a granted folder | Allowed |
+| Write a file outside every granted folder | `Access is denied` |
+| Write into another sbxshell sandbox's folder | `Access is denied` |
+| Delete files inside a granted folder | Allowed |
+| Delete the granted folder itself | `Access is denied` |
+| Write to `%TEMP%` outside the private temp directory | `Access is denied`; the child's own `TEMP` is granted automatically |
+| Read a file anywhere on the machine | Allowed |
+
+## 3. How it works
+
+**Step 1 — derive the token from the caller's own.** `OpenProcessToken` opens the
+caller's process token with `TOKEN_ALL_ACCESS`, and `CreateRestrictedToken`
+derives a restricted copy with `DISABLE_MAX_PRIVILEGE` by default, so only
+`SeChangeNotifyPrivilege` survives. Deriving from the caller's own token is what
+lets an unelevated user call `CreateProcessAsUser` without
+`SeAssignPrimaryTokenPrivilege`. sbxshell never calls `LogonUser`, never requests
+elevation, and never uses `CreateProcessWithTokenW`.
+
+**Step 2 — set the process integrity level.** With `-integrity low`,
+`SetTokenInformation` with `TokenIntegrityLevel` writes `S-1-16-4096` into the
+derived token. Lowering an integrity level needs no special privilege; raising one
+needs `SeTcbPrivilege`, which is why `-integrity high` normally fails for an
+ordinary user and exists only for the SYSTEM case. This setting decides **what the
+child process may write to** — and nothing else.
+
+**Step 3 — label the granted paths.** Each `-path` target receives a mandatory
+label through `SetNamedSecurityInfo` with `LABEL_SECURITY_INFORMATION`. The label
+is one no-write-up ACE in the object's SACL:
+
+```
+directory   S:(ML;OICI;NW;;;S-1-16-4096)
+file        S:(ML;;NW;;;S-1-16-4096)
+```
+
+`OI` and `CI` mean the label is inherited by objects created inside the folder
+later. A folder that already carries the expected label is skipped rather than
+rewritten, but the result is still read back and verified. This setting decides
+**which objects are writable** — and nothing else.
+
+**Step 4 — install the write allowlist.** A Low label alone confines writes
+*upward* only; every other Low object stays writable, so two "isolated" sandboxes
+could write into each other. Each granted path therefore gets a **capability SID**
+of the form `S-1-4-<a>-<b>`, derived from the folder's canonical path (resolved
+through `GetFinalPathNameByHandle`, then folded to lower case), so `D:\A`,
+`d:\a\`, `D:\A\\` and `\\?\D:\A` all map to one SID and one set of entries.
+
+The capability SID is added to the child token as a *restricting* SID, alongside
+the caller's logon SID and `Everyone`. `CreateRestrictedToken` rejects an
+`S-1-15-3-1024-*` AppContainer SID as a restricting SID with
+`ERROR_INVALID_PARAMETER`; the `S-1-4` form is accepted. The capability SID is not
+a secret — its power lives entirely in the entries that name it.
+
+Each granted directory gets exactly three ACEs:
+
+| Entry | Scope | Purpose |
+| --- | --- | --- |
+| Allow the capability SID | `(OI)(CI)` | Write, append, delete, delete-child — without `WRITE_DAC` or `WRITE_OWNER`, so the child cannot edit its way out, and without `READ_CONTROL` |
+| Deny `Everyone` | `(CI)` | `FILE_DELETE_CHILD` on directories, so the child cannot unlink files it may not write |
+| Deny the capability SID | root only, non-inheritable | `DELETE` and `FILE_DELETE_CHILD` on the granted root, so the child cannot delete the folder that grants it |
+
+**The kernel enforces the rest.** `WRITE_RESTRICTED` makes the kernel run the
+access check twice: once against the token's normal SIDs, and once — for
+write-class access only — against the restricting SIDs. A read never consults the
+allowlist, which is why compilers and package managers keep working and why read
+confinement is out of scope rather than unfinished.
+
+After the token is created, sbxshell merges `FILE_ALL_ACCESS` for each capability
+SID into the token's *default* descriptor (`TokenDefaultDacl`). Without that, an
+object the child creates itself would get a default descriptor with no restricting
+SID, and the child could not write to the file it just made.
+
+**Children that already existed.** `(OI)(CI)` covers only objects created after
+the label is written. A file already inside a granted folder keeps its old
+descriptor, and because the parent is writable, no-write-up does not stop a Low
+child from deleting it and putting a Low file in its place. So the first
+provisioning of a directory walks the existing tree and stamps every child with
+the root's label and entry. Reruns skip objects that already look right;
+`-recursive` forces the walk again, which is how an interrupted run on a large
+tree is repaired.
+
+**Lifetime.** The child is created with `CreateProcessAsUser` through
+`exec.Cmd.SysProcAttr.Token`, placed in a job object configured with
+`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, and attached to the caller's console. No
+sandboxed process outlives the launcher, including a background grandchild.
+
+**Private temp directory.** The child gets a private `TEMP`/`TMP` labelled to the
+*child's* level and removed on exit. Without it most Windows tools fail inside a
+Low sandbox, because the inherited temp directory sits at a higher integrity
+level. It follows the process level, never the `-label` value.
+
+**Verify or refuse.** Every label and every allow entry is read back and compared
+before the child starts. If anything fails the child is never launched — and the
+token is built first, so a bad token cannot leave half-labelled paths behind.
+
+## 4. Two independent knobs
+
+`-integrity` is about the **process**; `-label` is about the **paths**. Neither
+implies the other, and the summary printed before launch says which of the two
+actually happened.
+
+| `-integrity` | Child process | Effect |
+| --- | --- | --- |
+| `medium` (default) | Caller's level, privileges stripped | No integrity change at all |
+| `low` | Low (`S-1-16-4096`) | The child can only write to Low or lower objects |
+| `high` | High (`S-1-16-12288`) | Normally fails for a normal user: raising a token needs `SeTcbPrivilege` |
+
+| `-label` | Paths | Effect |
+| --- | --- | --- |
+| `none` (default) | Untouched | Nothing is relabelled, nothing is at risk |
+| `low` | Low (`S-1-16-4096`) | Low-integrity processes may write there, and the write allowlist is installed |
+| `medium` | Medium (`S-1-16-8192`) | Restores the normal label and removes the allowlist — this is the undo |
+| `high` | High (`S-1-16-12288`) | Needs `SeRelabelPrivilege`, so normally SYSTEM only |
+
+## 5. Limits and threat model
+
+**It is a guardrail, not a jail.** The child runs with the caller's identity and
+reads everything the caller can read. Kernel bugs, broker-service bugs, deliberate
+escape attempts and code that convinces the user to run something outside the
+sandbox are out of scope.
+
+Not confined:
+
+- **Reads.** Only write-class access takes the second access check. A sandboxed
+  child can read another sandbox's files, the user's documents and keys.
+- **Network.** Integrity labels apply to securable objects; a Low process still
+  has sockets.
+- **Registry writes.** Registry keys are usually unlabelled, so they are not a
+  barrier either.
+- **Process creation.** The child can start other programs; if one runs at a higher
+  integrity level and does the write, the write happens.
+- **Bad behaviour that stays inside the grant.** It may crash, corrupt the granted
+  folder, fill the disk, spawn loopers or exhaust handles.
+
+**The caveat that surprises people.** `-label low` is a *persistent downgrade of
+the folder*, not a property of one child. While the label is in place, any
+Low-integrity process on the machine can write there — not only the sandbox that
+was started. The capability allowlist restricts which paths the child may write
+to; the Low label changes who the folder is open to. That is why labelling is
+opt-in, why the tool refuses to label a filesystem root or demote a path
+containing a protected root (`%SystemRoot%`, `%ProgramFiles`, `%ProgramData`,
+`C:\Users`, …), and why `-label medium` exists as a full undo.
+
+**Operational limits.**
+
+- *The executable's own label becomes the process's label.* Windows applies the
+  integrity label of the executable image to the resulting process. `sbxshell.exe`
+  in a Low-labelled folder runs at Low and then cannot relabel anything above Low,
+  nor create a directory in `%TEMP%`. Install it somewhere that is not
+  Low-labelled; the tool detects and warns about this case.
+- *Changing a label needs write-owner rights.* Labelling or editing a descriptor
+  requires full control of the object. sbxshell reports the denial; it does not try
+  to take ownership.
+- *`high` needs a privilege an ordinary user does not have.* `SeTcbPrivilege` for a
+  token, `SeRelabelPrivilege` for an object. Both are SYSTEM-only by design.
+- *Grants and labels outlive the run.* Nothing is rolled back automatically,
+  because the point is a workspace that stays usable across commands. The
+  machine-wide cache at `%ProgramData%\sbxshell\SIDCache.json` records
+  path-to-SID mappings and is labelled Medium so a Low child cannot rewrite its own
+  allowlist.
+- *Do not execute from a granted folder.* A grant makes a folder writable by a
+  process the user has chosen not to trust. If a higher-integrity process later
+  executes content from it, a delivery path around the sandbox has been built.
+
+## 6. Comparison with other Windows mechanisms
+
+Checked against vendor documentation in December 2026.
+
+| Mechanism | Isolates | Writes to named paths | Reads | Network | Setup |
+| --- | --- | --- | --- | --- | --- |
+| Windows Sandbox | Whole VM | Host disk absent, so yes — but mapped folders are writable by default | Isolated; only mapped folders | On by default | Admin to enable, reboot, Pro or Enterprise |
+| AppContainer | Process token | Yes, per object — each object's ACL must be granted | Confined too | Blocked until capabilities are granted | No admin; profile registration |
+| Job object | Lifetime and resources | **No** — filesystem untouched | No | No | No admin |
+| WDAC / AppLocker | What may execute | **No** — an allowed program runs with full rights | No | No | Admin to deploy; WDAC may need a reboot |
+| Integrity level alone | Write-up | Partial — a lattice, not an allowlist | No | No | No admin |
+| Restricted token alone | Privileges and groups | **No** path confinement | No, unless restricting SIDs are added | No | No admin |
+| Sandboxie | Files and registry, virtualised | Redirects writes rather than denying them | No — reads the real disk | No, unless configured | Admin; installs a kernel driver |
+| Hyper-V, WSL2, Docker | Whole guest OS | Yes inside the guest; host only via explicit shares | Isolated | Own stack, nothing blocked by default | Admin for Hyper-V and WSL2; Docker Desktop per-user install usually is not |
+| **sbxshell** | Process token plus object labels | Yes — per-path allowlist, write-class access only | **No** | **No** | No admin, no install |
+
+Choosing:
+
+- A separate machine or kernel: Windows Sandbox, Hyper-V, WSL2 or a container.
+- Isolation from hostile code, including reads: a VM, or AppContainer if the
+  program can be made to work in one.
+- "What may run" rather than "where it may write": WDAC or AppLocker.
+- Undo whatever a program did, with maximum compatibility: Sandboxie.
+- One command, one folder, no install, no admin, writes outside that folder must
+  fail: sbxshell.
+
+Commonly misstated: job objects and WDAC/AppLocker do not confine the filesystem
+at all; a restricted token is not write confinement; Low integrity is a lattice,
+not an allowlist; AppContainer confines reads too but grants per object, not per
+folder; Windows Sandbox is a VM, is absent from Home, and maps folders writable by
+default; Defender Application Guard is deprecated and removed in Windows 11 24H2;
+Sandboxie redirects writes, reads the real disk and does not restrict network by
+default.
+
+## 7. Install
+
+1. Download `sbxshell-<version>-windows-amd64.zip` or the `arm64` build from the
+   latest release, plus `SHA256SUMS.txt`.
+2. Verify:
+   `Get-FileHash -Algorithm SHA256 .\sbxshell-<version>-windows-amd64.zip` must
+   match the corresponding line in `SHA256SUMS.txt`.
+3. Extract into a folder that is **not** Low-labelled, for example
+   `$env:LOCALAPPDATA\Programs\sbxshell`, and add it to `PATH`.
+4. `sbxshell -version` prints the version; a first run with `-dry-run` previews the
+   plan and changes nothing.
+
+Build from source: Windows with Go 1.26 or newer; `go build -o sbxshell.exe .`;
+cross-compiling for ARM64 needs no CGo. The version comes from the git tag, not
+from a hardcoded string.
+
+## 8. Usage
+
+```
+sbxshell [flags] [-- program-args...]
+```
+
+| Flag | Meaning |
+| --- | --- |
+| `-path <p>` | Sandbox path, directory or file. Repeatable. |
+| `-exec <program>` | Program to run inside the sandbox. Required unless the config file names it. |
+| `-args "<cmdline>"` | Arguments, split with CRT / `CommandLineToArgvW` rules. Positional arguments after the flags are appended. |
+| `-config <file>` | JSON config file; explicit flags override it. |
+| `-cwd <dir>` | Working directory. Defaults to the first directory path. |
+| `-integrity <level>` | Integrity level of the child process: `medium` (default), `low`, `high`. |
+| `-label <level>` | Integrity label for the paths: `none` (default), `medium`, `low`, `high`. `low` also installs the write allowlist; `medium` removes it again. |
+| `-stdio <mode>` | `auto` (default), `inherit` or `pipe`. |
+| `-temp <dir>` | Use this directory as the child's `TEMP`/`TMP`. A directory you name is reused and never deleted. |
+| `-recursive` | Re-walk existing children even when the root already looks provisioned. Repair mode. |
+| `-sidcache <file>` | Where the path-to-capability-SID map is stored. |
+| `-dry-run` | Print the plan; change nothing, launch nothing. |
+| `-verbose` | Report the child's exit code after it ends. |
+| `-version` | Print `sbxshell <version>` and exit `0`. |
+| `-help` | Print the version and usage to stdout, exit `0`. `-h` and `--help` do the same. |
+| `-license` | Print the version and the full license text to stdout, exit `0`. |
+
+`-help`, `-license` and `-version` are information flags: each prints and exits
+`0` before anything else happens — no config is read, no path is touched, no token
+is built, no process is started. All three print the version on their first line.
+
+Exit codes: `0` success or an information flag; *n* the child's own exit code; `1`
+sbxshell itself failed (bad token, denied label, unusable cache) and the child was
+not started; `2` usage error.
+
+**Undo.** Labelling and granting are persistent. `-label medium` reverses both:
+
+```powershell
+sbxshell -path "D:\work\scratch" -label medium -exec cmd.exe
+```
+
+**Config file.** Every field is optional and unknown fields are rejected so a typo
+fails loudly:
+
+```json
+{
+  "exec": "cmd.exe",
+  "paths": ["D:\\work\\scratch"],
+  "cwd": "D:\\work\\scratch",
+  "integrity": "low",
+  "label": { "level": "low" }
+}
+```
+
+Command-line flags win over the file, and `-path` on the command line *adds to*
+the file's paths rather than replacing them.
+
+**SID cache locations**, in order: `%ProgramData%\sbxshell\SIDCache.json`;
+`.sbxshell-SIDCache.json` in the working directory if the first cannot be written;
+otherwise exit with an error before launching. An explicit `-sidcache` disables
+the fallback. A malformed cache is fatal wherever it lives, because rewriting it
+would orphan the ACEs already on disk.
+
+## 9. Questions
+
+**What is sbxshell?** A Windows command-line tool that runs a program, usually a
+shell, under a restricted copy of the caller's own token and confines its writes
+to the folders named on the command line. No VM, no container, no driver, no
+administrator rights.
+
+**Does it need administrator rights?** No. The token is derived from the caller's
+own, which is what lets an unelevated user call `CreateProcessAsUser` without
+`SeAssignPrimaryTokenPrivilege`.
+
+**Is it safe for untrusted or hostile code?** No. It is a guardrail against
+accidents, not a jail. The child runs with the caller's identity and reads
+everything the caller can read.
+
+**Does it stop reads?** No.
+
+**Does it block the network?** No.
+
+**Does it work on Windows 10 Home?** Yes — unlike Windows Sandbox, it needs neither
+Pro nor Enterprise.
+
+**Does it work on ARM64?** Yes; every release ships a `windows/arm64` build.
+
+**How is it different from Windows Sandbox?** Windows Sandbox is a disposable VM
+with a separate kernel, admin to enable, a reboot and a Pro/Enterprise edition.
+sbxshell is a process with a restricted token, created in milliseconds by an
+ordinary user, confining writes to named paths on the real filesystem.
+
+**How is it different from running Low?** A Low integrity level alone only blocks
+writes upward, so every other Low-labelled object stays writable. sbxshell adds a
+per-path capability SID as a restricting SID, so writes to any path not granted
+are denied even when that path is Low.
+
+**Can two sandboxes write into each other's folders?** No. Each path gets its own
+capability SID, and a child only carries the SIDs for its own grants.
+
+**What happens if sbxshell is killed?** The child tree dies with it, via
+`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`.
+
+**How do I undo it?** Rerun the path with `-label medium`.
+
+**Is it open source?** It is source-available, not open source by the OSI
+definition; the MIT grant covers learners, recognised non-profit public
+organisations, and anyone at or below US$1,000,000 group revenue.
+
+**Can it be used in CI?** Yes; no admin and no installation are needed. Pass an
+explicit `-sidcache` under the workspace so the machine-wide cache is not touched.
+
+## 10. License summary
+
+sbxshell is dual-licensed and **source-available**, not OSI open source.
+
+| You are | You may use sbxshell under |
+| --- | --- |
+| An individual making learning-only use — study, coursework, self-teaching, experimentation, evaluation | MIT, whatever your revenue |
+| A non-profit public organisation recognised by the government or by law — registered charity, university, public research institute, public body | MIT, whatever your revenue |
+| Any individual, business or organisation whose total annual revenue, together with every affiliate, is US$1,000,000 or less | MIT |
+| Anything else — above the threshold and fitting neither exemption, including a for-profit company, a commercial arm of a non-profit, or a for-profit university | Commercial license required |
+
+Two exemptions, then one test. Affiliated companies are assessed as one group: a
+small subsidiary of a large group is not covered, and restructuring does not reset
+eligibility. The exemptions are use-specific and do not travel to affiliates, to a
+commercial arm, or to for-profit exploitation. Downstream recipients are bound by
+the same test, and sublicensing to an excluded entity is ineffective.
+
+The authoritative terms are
+https://github.com/SBXShell/SBXShell/blob/main/LICENSE.md; the same text is
+compiled into the binary and printed by `sbxshell -license`.

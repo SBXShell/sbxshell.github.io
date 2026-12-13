@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Windows sandbox comparison — VM, AppContainer, job object, WDAC, Sandboxie, sbxshell</title>
+<meta name="description" content="How each Windows isolation mechanism confines a process: Windows Sandbox, AppContainer, job objects, WDAC and AppLocker, integrity levels, restricted tokens, Sandboxie, Hyper-V and WSL2 — compared on writes, reads, network and setup cost.">
+<link rel="canonical" href="https://sbxshell.github.io/compare/">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0a1424">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="sbxshell">
+<meta property="og:title" content="Windows sandbox comparison">
+<meta property="og:description" content="Windows Sandbox, AppContainer, job objects, WDAC, integrity levels, restricted tokens, Sandboxie and VMs compared on what they actually confine.">
+<meta property="og:url" content="https://sbxshell.github.io/compare/">
+<meta property="og:image" content="https://sbxshell.github.io/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="sbxshell logo: a shell prompt on the dial of a riveted safe door">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://sbxshell.github.io/og-image.png">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="sitemap" type="application/xml" href="/sitemap.xml">
+<link rel="stylesheet" href="/assets/style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://sbxshell.github.io/compare/#article",
+      "headline": "Windows sandbox comparison",
+      "description": "A comparison of Windows isolation mechanisms — Windows Sandbox, Defender Application Guard, AppContainer, job objects, WDAC and AppLocker, integrity levels, restricted tokens, Sandboxie, Hyper-V and WSL2 — on whether they confine writes, reads and network, and what they cost to set up.",
+      "datePublished": "2026-12-14",
+      "dateModified": "2026-12-14",
+      "inLanguage": "en",
+      "author": { "@id": "https://sbxshell.github.io/#org" },
+      "publisher": { "@id": "https://sbxshell.github.io/#org" },
+      "about": { "@id": "https://sbxshell.github.io/#software" },
+      "isPartOf": { "@id": "https://sbxshell.github.io/#website" },
+      "mainEntityOfPage": "https://sbxshell.github.io/compare/"
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "sbxshell", "item": "https://sbxshell.github.io/" },
+        { "@type": "ListItem", "position": 2, "name": "Compare", "item": "https://sbxshell.github.io/compare/" }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/icon-192.png" width="30" height="30" alt="" decoding="async">sbxshell</a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/how-it-works/">How it works</a>
+      <a href="/limits/">Limits</a>
+      <a href="/compare/" aria-current="page">Compare</a>
+      <a href="/install/">Install</a>
+      <a href="/faq/">FAQ</a>
+      <a href="https://github.com/SBXShell/SBXShell">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <article class="wrap">
+    <p class="eyebrow">Comparison</p>
+    <h1 style="font-size:clamp(1.9rem,4vw,2.6rem);letter-spacing:-0.025em;line-height:1.15;margin:0 0 1rem;max-width:28ch;text-wrap:balance">
+      What each Windows isolation mechanism actually confines
+    </h1>
+    <p class="lede">
+      “Sandbox” describes at least six different Windows facilities, and most comparisons
+      conflate them. The useful question is narrower: <strong>does this thing stop a process
+      from writing outside a folder you named?</strong> Only a few do, and none of them confine
+      reads, writes and network at once.
+    </p>
+
+    <div class="table-scroll">
+      <table class="wide">
+        <caption>Checked against vendor documentation in December 2026. “Named paths” means a folder you choose at run time, not a dedicated disk view.</caption>
+        <thead>
+          <tr>
+            <th scope="col">Mechanism</th>
+            <th scope="col">Isolates</th>
+            <th scope="col">Writes to named paths</th>
+            <th scope="col">Reads</th>
+            <th scope="col">Network</th>
+            <th scope="col">Setup</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row"><a href="#windows-sandbox">Windows Sandbox</a></th>
+            <td>Whole VM</td>
+            <td>Host disk is absent, so yes — but mapped folders are writable by default</td>
+            <td>Isolated; only mapped folders</td>
+            <td>On by default</td>
+            <td>Admin to enable, reboot, Pro or Enterprise</td>
+          </tr>
+          <tr>
+            <th scope="row"><a href="#appcontainer">AppContainer</a></th>
+            <td>Process token</td>
+            <td>Yes, per object — you must grant each object's ACL</td>
+            <td>Confined too</td>
+            <td>Blocked until capabilities are granted</td>
+            <td>No admin; profile registration</td>
+          </tr>
+          <tr>
+            <th scope="row"><a href="#job-objects">Job object</a></th>
+            <td>Lifetime and resources</td>
+            <td><strong>No</strong> — filesystem is untouched</td>
+            <td>No</td>
+            <td>No</td>
+            <td>No admin</td>
+          </tr>
+          <tr>
+            <th scope="row"><a href="#wdac">WDAC / AppLocker</a></th>
+            <td>What may execute</td>
+            <td><strong>No</strong> — an allowed program runs with your full rights</td>
+            <td>No</td>
+            <td>No</td>
+            <td>Admin to deploy; WDAC may need a reboot</td>
+          </tr>
+          <tr>
+            <th scope="row"><a href="#integrity-levels">Integrity level alone</a></th>
+            <td>Write-up</td>
+            <td>Partial — a lattice, not an allowlist</td>
+            <td>No</td>
+            <td>No</td>
+            <td>No admin</td>
+          </tr>
+          <tr>
+            <th scope="row"><a href="#restricted-tokens">Restricted token alone</a></th>
+            <td>Privileges and group membership</td>
+            <td><strong>No</strong> path confinement</td>
+            <td>No, unless restricting SIDs are added</td>
+            <td>No</td>
+            <td>No admin</td>
+          </tr>
+          <tr>
+            <th scope="row"><a href="#sandboxie">Sandboxie</a></th>
+            <td>Files and registry, virtualised</td>
+            <td>Redirects writes rather than denying them</td>
+            <td>No — reads the real disk</td>
+            <td>No, unless configured</td>
+            <td>Admin; installs a kernel driver</td>
+          </tr>
+          <tr>
+            <th scope="row"><a href="#vms">Hyper-V, WSL2, Docker</a></th>
+            <td>Whole guest OS</td>
+            <td>Yes, inside the guest; host only via explicit shares</td>
+            <td>Isolated</td>
+            <td>Own stack, nothing blocked by default</td>
+            <td>Admin for Hyper-V and WSL2; Docker Desktop per-user install usually is not</td>
+          </tr>
+          <tr>
+            <th scope="row"><strong>sbxshell</strong></th>
+            <td>Process token plus object labels</td>
+            <td>Yes — per-path allowlist, enforced on write-class access only</td>
+            <td><strong>No</strong></td>
+            <td><strong>No</strong></td>
+            <td>No admin, no install</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <section>
+      <h2 id="windows-sandbox">Windows Sandbox</h2>
+      <p class="prose">
+        A disposable virtual machine with its own kernel. The host filesystem is not present
+        except for folders you map, so writes cannot reach the rest of your disk by default —
+        but mapping a folder makes it <em>writable</em> unless you say otherwise, which is the
+        opposite of what most people assume. Networking is switched on by default and is turned
+        off through the <code>.wsb</code> configuration.
+      </p>
+      <p class="prose">
+        The cost is the point: it needs an administrator to enable the optional feature, a reboot,
+        and a Windows edition above Home. When you need a genuinely separate machine, that is the
+        right trade. When you need one folder's writes confined for one command, it is a lot of
+        machinery.
+      </p>
+    </section>
+
+    <section>
+      <h2 id="appcontainer">AppContainer</h2>
+      <p class="prose">
+        The closest thing Windows has to a general capability model. The token carries a package
+        SID and explicit capability SIDs, and access checks default-deny for legacy descriptors —
+        every object must name the package SID or a capability. That confines <strong>reads as
+        well as writes</strong>, and blocks the network until you grant
+        <code>internetClient</code> or a sibling capability.
+      </p>
+      <p class="prose">
+        Unpackaged Win32 console applications can run in an AppContainer, but you have to create
+        the profile and grant the package SID access to the executable and its data yourself, and
+        the integrity level is always Low. It is a stronger boundary than sbxshell offers, at the
+        cost of a grant list you must build per object rather than per folder.
+      </p>
+    </section>
+
+    <section>
+      <h2 id="job-objects">Job objects</h2>
+      <p class="prose">
+        A kernel object that groups processes to apply resource limits — memory, CPU rate, process
+        count — and UI restrictions such as desktop and clipboard access. It is excellent at
+        lifecycle: <code>JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE</code> is why no sandboxed process
+        outlives sbxshell.
+      </p>
+      <p class="prose">
+        It does <strong>not</strong> confine the filesystem in any way. No limit class restricts a
+        file path or a file access right. sbxshell uses a job object as well, precisely because it
+        is the right tool for one of the two jobs and useless for the other.
+      </p>
+    </section>
+
+    <section>
+      <h2 id="wdac">WDAC and AppLocker</h2>
+      <p class="prose">
+        Code-integrity policy: they decide what may load, not what a loaded program may touch. A
+        program they permit runs with your full rights and can write anywhere you can. They are
+        the right answer to “only signed binaries may run”, and no answer at all to “this process
+        must not write outside this folder”.
+      </p>
+    </section>
+
+    <section>
+      <h2 id="integrity-levels">Integrity levels on their own</h2>
+      <p class="prose">
+        The mechanism sbxshell builds on, but on its own it is weaker than it looks. A low
+        integrity process is blocked from writing <em>upward</em>; anything at or below its level
+        stays writable wherever it lives, and objects with no label are treated as Medium. Reads
+        are not restricted, because <code>NO_WRITE_UP</code> is the default and
+        <code>NO_READ_UP</code> is not.
+      </p>
+      <p class="prose">
+        So “run it Low” does not produce a one-folder sandbox. It produces a process that cannot
+        write to most of the machine, which is different from a process that can write only where
+        you allowed. The allowlist is what turns the lattice into an allowlist.
+      </p>
+    </section>
+
+    <section>
+      <h2 id="restricted-tokens">Restricted tokens on their own</h2>
+      <p class="prose">
+        <code>CreateRestrictedToken</code> with <code>DISABLE_MAX_PRIVILEGE</code> strips
+        administrative capability, which is genuinely useful: it is what lets an unelevated user
+        call <code>CreateProcessAsUser</code>. But privileges are not paths. File access is still
+        exactly the caller's access.
+      </p>
+      <p class="prose">
+        Adding a restricting-SID list <em>without</em> <code>WRITE_RESTRICTED</code> makes the
+        kernel run both access checks for every access — so a naive list breaks reads and most
+        programs with them. <code>WRITE_RESTRICTED</code> is what limits the second check to
+        write-class access.
+      </p>
+    </section>
+
+    <section>
+      <h2 id="sandboxie">Sandboxie and Sandboxie-Plus</h2>
+      <p class="prose">
+        A different model: a signed kernel driver plus an injected user-mode library redirect
+        writes into a sandbox root, so a program sees its write succeed and the real file is
+        untouched. That is excellent for compatibility and for “I want to try this and undo it”.
+        It is not the same guarantee, because a redirected write is not a denied write, and the
+        host disk stays readable.
+      </p>
+      <p class="prose">
+        It needs an administrator to install a driver and a service. Licensing is also not what
+        people assume: only the Classic line is GPLv3, and Sandboxie-Plus requires a paid
+        certificate for commercial <em>and educational</em> use.
+      </p>
+    </section>
+
+    <section>
+      <h2 id="vms">Hyper-V, WSL2 and Docker Desktop</h2>
+      <p class="prose">
+        A virtual machine gives a real boundary: the guest cannot reach the host except through
+        explicit shares. A container gives the same isolation over a shared kernel, at the cost of
+        a Linux-shaped filesystem view. sbxshell is deliberately not that: no boot, no image, no
+        second copy of the toolchain, and the same Windows paths the child already expects.
+      </p>
+      <p class="prose">
+        Setup cost differs more than the marketing suggests. Hyper-V and WSL2 need an
+        administrator and a reboot; Docker Desktop's per-user install with the WSL2 backend
+        generally does not.
+      </p>
+    </section>
+
+    <section>
+      <h2>How to choose</h2>
+      <ul class="ticks">
+        <li><strong>You need a separate machine, or a separate kernel:</strong> Windows Sandbox, Hyper-V, WSL2 or a container.</li>
+        <li><strong>You need to isolate from deliberately hostile code, including reads:</strong> a VM, or AppContainer if the program can be made to work in one.</li>
+        <li><strong>You need “what may run” rather than “where it may write”:</strong> WDAC or AppLocker.</li>
+        <li><strong>You need to undo whatever a program did, with maximum compatibility:</strong> Sandboxie.</li>
+        <li><strong>You need one command, one folder, no install, no admin, and writes outside that folder must fail:</strong> sbxshell.</li>
+      </ul>
+    </section>
+
+    <div class="warn">
+      <p><strong>Where sbxshell is the wrong tool.</strong> It does not confine reads, network or
+      the registry, and it is not a boundary against hostile code. If your threat includes an
+      attacker who wants your data rather than an accident that writes to the wrong directory,
+      pick one of the mechanisms above instead. <a href="/limits/">The Limits page states the
+      boundary in full.</a></p>
+    </div>
+
+    <section>
+      <h2>Sources</h2>
+      <ul class="prose">
+        <li><a href="https://learn.microsoft.com/en-us/windows/security/application-security/application-isolation/windows-sandbox/">Windows Sandbox overview</a> and <a href="https://learn.microsoft.com/en-us/windows/security/application-security/application-isolation/windows-sandbox/windows-sandbox-configure-using-wsb-file">its <code>.wsb</code> configuration</a></li>
+        <li><a href="https://learn.microsoft.com/en-us/windows/win32/secauthz/appcontainer-isolation">AppContainer isolation</a> and <a href="https://learn.microsoft.com/en-us/windows/win32/secauthz/appcontainer-for-legacy-applications-">AppContainer for legacy applications</a></li>
+        <li><a href="https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects">Job objects</a></li>
+        <li><a href="https://learn.microsoft.com/en-us/windows/win32/secauthz/mandatory-integrity-control">Mandatory integrity control</a></li>
+        <li><a href="https://learn.microsoft.com/en-us/windows/win32/secauthz/restricted-tokens">Restricted tokens</a> and <a href="https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-createrestrictedtoken"><code>CreateRestrictedToken</code></a></li>
+        <li><a href="https://sandboxie-plus.github.io/sandboxie-docs/Content/IsolationMechanism.html">Sandboxie isolation mechanism</a></li>
+      </ul>
+      <p class="height-note">
+        Prices, editions and deprecations move. Claims here were checked in December 2026 and link
+        to the vendor page that supports each one; where the vendor documentation and this page
+        disagree, the vendor documentation wins.
+      </p>
+    </section>
+  </article>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="cols">
+      <div>
+        <h2>sbxshell</h2>
+        <p>A Windows file-system sandbox without a VM. Restricted token, mandatory integrity label, per-path write allowlist.</p>
+      </div>
+      <div>
+        <h2>Site</h2>
+        <ul>
+          <li><a href="/how-it-works/">How it works</a></li>
+          <li><a href="/limits/">Limits and threat model</a></li>
+          <li><a href="/compare/">Compare with other mechanisms</a></li>
+          <li><a href="/install/">Install and build</a></li>
+          <li><a href="/faq/">FAQ</a></li>
+          <li><a href="/license/">License</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="https://github.com/SBXShell/SBXShell">Source on GitHub</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/releases/latest">Releases</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/blob/main/USAGE.md">USAGE.md</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/blob/main/VERSIONING.md">VERSIONING.md</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/blob/main/LICENSE.md">LICENSE.md</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>For machines</h2>
+        <ul>
+          <li><a href="/llms.txt">llms.txt</a></li>
+          <li><a href="/llms-full.txt">llms-full.txt</a></li>
+          <li><a href="/sitemap.xml">sitemap.xml</a></li>
+          <li><a href="/robots.txt">robots.txt</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <span>Source-available and dual-licensed. Describes sbxshell 0.1.x. Last updated 14 December 2026.</span>
+      <span>Cite this page as <code>sbxshell, https://sbxshell.github.io/</code></span>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

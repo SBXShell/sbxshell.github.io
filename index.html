@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sbxshell — Windows file-system sandbox without a VM, driver or admin rights</title>
+<meta name="description" content="sbxshell runs a Windows program under a restricted copy of your own token and confines its writes to the folders you name. No virtual machine, no container, no driver, no administrator rights.">
+<link rel="canonical" href="https://sbxshell.github.io/">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0a1424">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="sbxshell">
+<meta property="og:title" content="sbxshell — a Windows file-system sandbox without a VM">
+<meta property="og:description" content="Runs a program under a restricted copy of your own token and confines its writes to the folders you name. No VM, no container, no driver, no admin rights.">
+<meta property="og:url" content="https://sbxshell.github.io/">
+<meta property="og:image" content="https://sbxshell.github.io/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="sbxshell logo: a shell prompt on the dial of a riveted safe door">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="sbxshell — a Windows file-system sandbox without a VM">
+<meta name="twitter:description" content="Confines a Windows program's writes to the folders you name. No VM, no container, no driver, no admin rights.">
+<meta name="twitter:image" content="https://sbxshell.github.io/og-image.png">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="sitemap" type="application/xml" href="/sitemap.xml">
+<link rel="stylesheet" href="/assets/style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://sbxshell.github.io/#org",
+      "name": "SBXShell",
+      "url": "https://sbxshell.github.io/",
+      "sameAs": [
+        "https://github.com/SBXShell",
+        "https://github.com/SBXShell/SBXShell"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://sbxshell.github.io/#website",
+      "url": "https://sbxshell.github.io/",
+      "name": "sbxshell",
+      "alternateName": ["SBXShell", "sbx shell"],
+      "inLanguage": "en",
+      "publisher": { "@id": "https://sbxshell.github.io/#org" }
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://sbxshell.github.io/#software",
+      "name": "sbxshell",
+      "alternateName": ["SBXShell", "sbx shell"],
+      "description": "A Windows command-line tool that runs a program under a restricted copy of the caller's own token and confines its writes to named folders, using restricted tokens, mandatory integrity labels and per-path capability SIDs. It uses no virtual machine, no container, no driver and no administrator rights.",
+      "applicationCategory": "DeveloperApplication",
+      "applicationSubCategory": "File-system sandbox",
+      "operatingSystem": "Windows 10, Windows 11",
+      "processorRequirements": "x86-64 or ARM64",
+      "programmingLanguage": "Go",
+      "softwareVersion": "0.1.0",
+      "downloadUrl": "https://github.com/SBXShell/SBXShell/releases/latest",
+      "codeRepository": "https://github.com/SBXShell/SBXShell",
+      "license": "https://sbxshell.github.io/license/",
+      "author": { "@id": "https://sbxshell.github.io/#org" },
+      "publisher": { "@id": "https://sbxshell.github.io/#org" },
+      "dateModified": "2026-12-14",
+      "featureList": [
+        "Confines writes to folders named on the command line",
+        "Derives a restricted token from the caller's own token, so no elevation is needed",
+        "Optional Low or High mandatory integrity level for the child process",
+        "Per-path capability SIDs give sideways isolation between two sandboxes",
+        "Reads, network and registry are not intercepted",
+        "Kill-on-close job object so no sandboxed process outlives the launcher",
+        "Single dependency-free Windows executable for amd64 and arm64"
+      ]
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://sbxshell.github.io/#webpage",
+      "url": "https://sbxshell.github.io/",
+      "name": "sbxshell — Windows file-system sandbox without a VM",
+      "isPartOf": { "@id": "https://sbxshell.github.io/#website" },
+      "about": { "@id": "https://sbxshell.github.io/#software" },
+      "inLanguage": "en",
+      "dateModified": "2026-12-14"
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/icon-192.png" width="30" height="30" alt="" decoding="async">sbxshell</a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/how-it-works/">How it works</a>
+      <a href="/limits/">Limits</a>
+      <a href="/compare/">Compare</a>
+      <a href="/install/">Install</a>
+      <a href="/faq/">FAQ</a>
+      <a href="https://github.com/SBXShell/SBXShell">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+  <section class="hero">
+    <div class="wrap">
+      <p class="eyebrow">Windows 10 · 11 · amd64 · arm64 · 1 binary</p>
+      <h1>sbxshell — a Windows file-system sandbox without a VM</h1>
+      <p class="lede">
+        <strong>sbxshell</strong> runs a Windows program, usually a shell, under a
+        restricted copy of your own token and confines its writes to the folders you
+        name — no virtual machine, no container, no driver and no administrator
+        rights.
+      </p>
+      <pre><code><span class="prompt">&gt;</span> sbxshell -path "D:\work\scratch" -integrity low -label low -exec cmd.exe</code></pre>
+      <p class="lede">
+        Anything that tries to write outside the granted folders gets
+        <code>Access is denied</code> — including into <em>another</em> sandboxed folder.
+        Reads are untouched, so compilers, package managers and test runners keep working.
+      </p>
+      <div class="actions">
+        <a class="btn btn-primary" href="/install/">Install sbxshell</a>
+        <a class="btn" href="/how-it-works/">How it works</a>
+        <a class="btn" href="https://github.com/SBXShell/SBXShell/releases/latest">Latest release</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap">
+    <h2>What it actually confines</h2>
+    <p class="sub">
+      Confinement takes two independent settings: a Low-integrity child, so it cannot
+      write upward, plus Low-labelled paths, so those are the only places it can write.
+      A third layer, the write allowlist, adds the sideways confinement a label alone
+      cannot give.
+    </p>
+    <div class="table-scroll">
+      <table>
+        <caption>Three layers, three different jobs. None of them is a network or read barrier.</caption>
+        <thead>
+          <tr><th scope="col">Layer</th><th scope="col">Stops</th><th scope="col">Does not stop</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Low label on the paths</th>
+            <td>Writing <strong>up</strong> to Medium or High objects.</td>
+            <td>Writing to any other Low object.</td>
+          </tr>
+          <tr>
+            <th scope="row">Capability allowlist</th>
+            <td>Writing to <strong>any</strong> path you did not grant, Low or not.</td>
+            <td>A path you did grant.</td>
+          </tr>
+          <tr>
+            <th scope="row">Restricted token</th>
+            <td>Privileges the child would otherwise use.</td>
+            <td>Reads, network and registry.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="prose">
+      Two sandboxes are genuinely separate. A Low child holding folder A's capability SID
+      cannot create, modify or delete anything in Low folder B, because B's descriptor never
+      names A's SID and B denies <code>FILE_DELETE_CHILD</code> to <code>Everyone</code>.
+      <a href="/how-it-works/">The full mechanism is on the How it works page.</a>
+    </p>
+  </section>
+
+  <section class="wrap">
+    <h2>Why this shape instead of a VM</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Nothing to install or boot</h3>
+        <p>No hypervisor, no container image, no kernel driver. The sandbox is a process, created in milliseconds and gone when it exits.</p>
+      </div>
+      <div class="card">
+        <h3>No elevation</h3>
+        <p>The token is derived from your own, which is what lets an ordinary user call <code>CreateProcessAsUser</code> without <code>SeAssignPrimaryTokenPrivilege</code>.</p>
+      </div>
+      <div class="card">
+        <h3>Reads are unmodified</h3>
+        <p>Only write-class access takes the second access check, so tools that read the whole machine still work.</p>
+      </div>
+      <div class="card">
+        <h3>Any program</h3>
+        <p><code>cmd.exe</code>, PowerShell, <code>node</code>, <code>msbuild</code>, a test runner, an installer — anything that is a process.</p>
+      </div>
+      <div class="card">
+        <h3>Per run, per folder</h3>
+        <p>Grant three folders for one command and the next command gets a different set. Nothing is baked into an image.</p>
+      </div>
+      <div class="card">
+        <h3>One <code>.exe</code>, one dependency</h3>
+        <p>Written in Go, no CGo, and the only dependency is <code>golang.org/x/sys/windows</code>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap prose">
+    <h2>What it is not</h2>
+    <p class="sub">Stated plainly, because the difference decides whether the tool fits your problem.</p>
+    <ul class="ticks">
+      <li class="no"><strong>Not a security boundary against hostile code.</strong> The child runs with your identity and reads everything you can read. It stops accidental and naive writes, not a determined attacker.</li>
+      <li class="no"><strong>Not read-confidential.</strong> A sandboxed child can still read another sandbox's files. It cannot modify them.</li>
+      <li class="no"><strong>Not an elevation helper.</strong> <code>-exec</code> runs as you; there is no “run as administrator” path.</li>
+      <li class="no"><strong>Not a network or registry sandbox.</strong> Integrity labels apply to securable objects, and a Low process still has the network.</li>
+    </ul>
+    <p><a href="/limits/">The Limits page states each of these in detail, including what the tool does stop.</a></p>
+  </section>
+
+  <section class="wrap">
+    <h2>Who it is for</h2>
+    <div class="grid">
+      <div class="card">
+        <h3>Coding agents</h3>
+        <p>A command that stays inside the project directory — not because the model is malicious, but because a plausible-looking <code>rm -rf</code> or a misgenerated path should not reach the rest of your disk.</p>
+      </div>
+      <div class="card">
+        <h3>Development environments</h3>
+        <p>Installers, <code>postinstall</code> scripts, downloaded build tools, generated makefiles, fuzzers — run them without preparing an image first.</p>
+      </div>
+      <div class="card">
+        <h3>Build and test sandboxes</h3>
+        <p>Give a build step a workspace it can freely write to, and turn every write outside it into an error the tool can see and report.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap">
+    <h2>Requirements</h2>
+    <dl class="kv">
+      <dt>OS</dt><dd>Windows 10 or Windows 11</dd>
+      <dt>Arch</dt><dd>amd64 or arm64</dd>
+      <dt>Rights</dt><dd>None beyond your own. No administrator, no elevation, no driver, no reboot.</dd>
+      <dt>Runtime</dt><dd>None. A single static <code>.exe</code>.</dd>
+      <dt>Source</dt><dd>Go 1.26 or newer, with <code>golang.org/x/sys/windows</code> as the only dependency.</dd>
+    </dl>
+  </section>
+
+  <section class="wrap">
+    <h2>License</h2>
+    <p class="sub">Dual-licensed: MIT for most users, a commercial licence above the revenue threshold.</p>
+    <div class="table-scroll">
+      <table>
+        <thead>
+          <tr><th scope="col">You are</th><th scope="col">You may use sbxshell under</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">An individual using it only to learn</th><td>MIT</td></tr>
+          <tr><th scope="row">A recognised non-profit public organisation — charity, university, public research institute, public body</th><td>MIT</td></tr>
+          <tr><th scope="row">Anyone whose revenue, with all affiliates, is US$1,000,000 or less</th><td>MIT</td></tr>
+          <tr><th scope="row">Anything larger, including a commercial arm of a non-profit</th><td>Commercial licence required</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="prose">
+      This is a <em>source-available</em> licence, not an OSI open-source licence: everyone can
+      read, study and fork the code, but larger commercial users need a grant.
+      <a href="/license/">The License page explains who is covered and how to inquire.</a>
+    </p>
+  </section>
+
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="cols">
+      <div>
+        <h2>sbxshell</h2>
+        <p>A Windows file-system sandbox without a VM. Restricted token, mandatory integrity label, per-path write allowlist.</p>
+      </div>
+      <div>
+        <h2>Site</h2>
+        <ul>
+          <li><a href="/how-it-works/">How it works</a></li>
+          <li><a href="/limits/">Limits and threat model</a></li>
+          <li><a href="/compare/">Compare with other mechanisms</a></li>
+          <li><a href="/install/">Install and build</a></li>
+          <li><a href="/faq/">FAQ</a></li>
+          <li><a href="/license/">License</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="https://github.com/SBXShell/SBXShell">Source on GitHub</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/releases/latest">Releases</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/blob/main/USAGE.md">USAGE.md</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/blob/main/VERSIONING.md">VERSIONING.md</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/blob/main/LICENSE.md">LICENSE.md</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>For machines</h2>
+        <ul>
+          <li><a href="/llms.txt">llms.txt</a></li>
+          <li><a href="/llms-full.txt">llms-full.txt</a></li>
+          <li><a href="/sitemap.xml">sitemap.xml</a></li>
+          <li><a href="/robots.txt">robots.txt</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <span>Source-available and dual-licensed. Describes sbxshell 0.1.x. Last updated 14 December 2026.</span>
+      <span>Cite this page as <code>sbxshell, https://sbxshell.github.io/</code></span>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

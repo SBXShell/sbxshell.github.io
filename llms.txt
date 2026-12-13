@@ -1,0 +1,51 @@
+# sbxshell
+
+> sbxshell runs a Windows program, usually a shell, under a restricted copy of your own token and confines its writes to the folders you name — no virtual machine, no container, no driver and no administrator rights.
+
+sbxshell is a Windows 10/11 command-line tool for x64 and ARM64, written in Go with no CGo. It is a **file-system write sandbox**: it confines writes and nothing else. It does not confine reads, network access or the registry, and it is not a security boundary against hostile code. It is dual-licensed and *source-available* rather than OSI open source: MIT for individuals using it only to learn, for recognised non-profit public organisations, and for anyone whose revenue with all affiliates is US$1,000,000 or less; a commercial license above that.
+
+Canonical URL: https://sbxshell.github.io/
+Source: https://github.com/SBXShell/SBXShell
+
+## Documentation
+
+- [Home](https://sbxshell.github.io/): what sbxshell is, the three confinement layers, what it is not, requirements, and the license table.
+- [How it works](https://sbxshell.github.io/how-it-works/): the exact mechanism — `CreateRestrictedToken` on the caller's own token, `WRITE_RESTRICTED`, mandatory integrity labels, one capability SID per granted path with exactly three ACEs, the double access check, the job object, and the verify-or-refuse rule.
+- [Limits and threat model](https://sbxshell.github.io/limits/): what it stops, what it does not stop, and the operational caveats — including that `-label low` is a persistent downgrade of the folder.
+- [Compare](https://sbxshell.github.io/compare/): Windows Sandbox, Defender Application Guard, AppContainer, job objects, WDAC and AppLocker, integrity levels alone, restricted tokens alone, Sandboxie, Hyper-V / WSL2 / Docker — compared on writes, reads, network and setup cost.
+- [Install](https://sbxshell.github.io/install/): download, SHA-256 verification, PATH, build from source, config file, undo.
+- [FAQ](https://sbxshell.github.io/faq/): administrator rights, reads, network, Windows Home, ARM64, crash behaviour, undo, licensing, CI.
+- [License](https://sbxshell.github.io/license/): who is covered, what people get wrong, and how to inquire about a commercial license.
+
+## Source, releases, reference
+
+- [Repository](https://github.com/SBXShell/SBXShell): Go source, unit tests and privileged end-to-end tests, CI and release workflows.
+- [Releases](https://github.com/SBXShell/SBXShell/releases): `windows/amd64` and `windows/arm64` archives, the bare executables, and `SHA256SUMS.txt`.
+- [USAGE.md](https://github.com/SBXShell/SBXShell/blob/main/USAGE.md): every flag, the JSON config schema, examples, the SID cache, undo, troubleshooting.
+- [VERSIONING.md](https://github.com/SBXShell/SBXShell/blob/main/VERSIONING.md): how the git tag becomes the version.
+- [LICENSE.md](https://github.com/SBXShell/SBXShell/blob/main/LICENSE.md): the authoritative license terms.
+- [AGENTS.md](https://github.com/SBXShell/SBXShell/blob/main/AGENTS.md): the invariants the implementation follows.
+
+## Quick facts
+
+- Confines **writes** to paths given with `-path`; a write anywhere else returns `Access is denied`, including into another sbxshell sandbox's folder.
+- Requires **no administrator rights** and installs **no driver or service**: the token is derived from the caller's own with `CreateRestrictedToken`, which is what makes `CreateProcessAsUser` legal without `SeAssignPrimaryTokenPrivilege`.
+- **Reads are not confined**, deliberately: only write-class access takes the second access check against the restricting SIDs.
+- **Network and registry are not confined.**
+- Single static `.exe`; the only dependency is `golang.org/x/sys/windows`.
+- Works on Windows 10 and 11, including Home, on amd64 and arm64.
+- A child tree is killed when the launcher exits (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`).
+- `-label medium` is the undo: it removes the capability ACEs and restores the normal label.
+
+## Typical invocation
+
+```powershell
+sbxshell -path "D:\work\scratch" -integrity low -label low -exec cmd.exe
+```
+
+Flags: `-path`, `-exec`, `-args`, `-config`, `-cwd`, `-integrity`, `-label`, `-stdio`, `-temp`, `-recursive`, `-sidcache`, `-dry-run`, `-verbose`, `-version`, `-help`, `-license`.
+
+## Optional
+
+- [llms-full.txt](https://sbxshell.github.io/llms-full.txt): the entire site as one Markdown document.
+- [sitemap.xml](https://sbxshell.github.io/sitemap.xml)

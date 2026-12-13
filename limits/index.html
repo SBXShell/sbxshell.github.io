@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sbxshell limits and threat model — what a file-system sandbox does not stop</title>
+<meta name="description" content="sbxshell confines writes, not reads, network, registry or process creation. A precise list of what it stops, what it does not stop, and the operational caveats of labelling a folder Low.">
+<link rel="canonical" href="https://sbxshell.github.io/limits/">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0a1424">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="sbxshell">
+<meta property="og:title" content="sbxshell limits and threat model">
+<meta property="og:description" content="What a Windows file-system sandbox stops, what it does not stop, and the caveats of labelling a folder Low.">
+<meta property="og:url" content="https://sbxshell.github.io/limits/">
+<meta property="og:image" content="https://sbxshell.github.io/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="sbxshell logo: a shell prompt on the dial of a riveted safe door">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://sbxshell.github.io/og-image.png">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="sitemap" type="application/xml" href="/sitemap.xml">
+<link rel="stylesheet" href="/assets/style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://sbxshell.github.io/limits/#article",
+      "headline": "sbxshell limits and threat model",
+      "description": "sbxshell confines writes; it does not confine reads, network access, registry access or process creation, and it is not a security boundary against hostile code. A precise statement of what it stops and what it does not.",
+      "datePublished": "2026-12-14",
+      "dateModified": "2026-12-14",
+      "inLanguage": "en",
+      "author": { "@id": "https://sbxshell.github.io/#org" },
+      "publisher": { "@id": "https://sbxshell.github.io/#org" },
+      "about": { "@id": "https://sbxshell.github.io/#software" },
+      "isPartOf": { "@id": "https://sbxshell.github.io/#website" },
+      "mainEntityOfPage": "https://sbxshell.github.io/limits/"
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "sbxshell", "item": "https://sbxshell.github.io/" },
+        { "@type": "ListItem", "position": 2, "name": "Limits", "item": "https://sbxshell.github.io/limits/" }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/icon-192.png" width="30" height="30" alt="" decoding="async">sbxshell</a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/how-it-works/">How it works</a>
+      <a href="/limits/" aria-current="page">Limits</a>
+      <a href="/compare/">Compare</a>
+      <a href="/install/">Install</a>
+      <a href="/faq/">FAQ</a>
+      <a href="https://github.com/SBXShell/SBXShell">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <article class="wrap">
+    <p class="eyebrow">Threat model</p>
+    <h1 style="font-size:clamp(1.9rem,4vw,2.6rem);letter-spacing:-0.025em;line-height:1.15;margin:0 0 1rem;max-width:26ch;text-wrap:balance">
+      A guardrail, not a jail
+    </h1>
+    <p class="lede">
+      sbxshell constrains <strong>writes</strong>. It is designed for code that is careless,
+      misgenerated or untrusted-by-default — not for code that is actively trying to escape.
+      This page is the honest boundary, because a security tool that overstates itself is worse
+      than one that does less.
+    </p>
+
+    <div class="warn">
+      <p><strong>Not a security boundary against hostile code.</strong> The child runs with
+      <em>your</em> identity and reads everything you can read. Kernel bugs, broker-service bugs
+      and a determined attacker are out of scope. If you need isolation from deliberately hostile
+      code, use a virtual machine or a separate machine, not this.</p>
+    </div>
+
+    <section>
+      <h2>What it does stop</h2>
+      <div class="table-scroll">
+        <table>
+          <caption>Behaviour asserted by the project's end-to-end tests, with a folder granted and <code>-label low</code> in force.</caption>
+          <thead>
+            <tr><th scope="col">Action by the sandboxed child</th><th scope="col">Result</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Write a file inside a granted folder</th><td>Allowed</td></tr>
+            <tr><th scope="row">Write a file outside every granted folder</th><td><code>Access is denied</code></td></tr>
+            <tr><th scope="row">Write into <em>another</em> sbxshell sandbox's folder</th><td><code>Access is denied</code></td></tr>
+            <tr><th scope="row">Delete files inside a granted folder</th><td>Allowed — that is what a workspace is for</td></tr>
+            <tr><th scope="row">Delete the granted folder itself</th><td><code>Access is denied</code></td></tr>
+            <tr><th scope="row">Write to <code>%TEMP%</code> outside the private temp directory</th><td><code>Access is denied</code>; the child's own <code>TEMP</code> is granted automatically</td></tr>
+            <tr><th scope="row">Read a file anywhere on the machine</th><td>Allowed</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="prose">
+        In practice that covers the failure mode people actually hit: a plausible-looking
+        <code>rm -rf</code>, a generated path with one directory too few, an installer that writes
+        to your profile, a build that litters a sibling project, two agents overwriting each
+        other's work. Those become errors the tool can see and correct.
+      </p>
+    </section>
+
+    <section>
+      <h2>What it does not stop</h2>
+      <ul class="ticks">
+        <li class="no"><strong>Reads.</strong> Only write-class access takes the second access check. A sandboxed child can read another sandbox's files, your documents, your keys — it just cannot modify them.</li>
+        <li class="no"><strong>Network access.</strong> Integrity labels apply to securable objects. A Low process still has sockets.</li>
+        <li class="no"><strong>Registry writes.</strong> Registry keys are usually unlabelled, so they are not a barrier either.</li>
+        <li class="no"><strong>Process creation and privilege escalation by proxy.</strong> The child can start other programs. If one of them runs at a higher integrity level and does the write for it, the write happens.</li>
+        <li class="no"><strong>Code that escapes by design.</strong> It may crash, corrupt the granted folder, fill the disk, spawn loopers, or exhaust handles. Confinement is about location, not about good behaviour.</li>
+        <li class="no"><strong>You.</strong> Code that convinces you to run something else, outside the sandbox, is not addressed at all.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>The caveat that surprises people</h2>
+      <p class="prose">
+        <code>-label low</code> is a <strong>persistent downgrade of the folder</strong>, not a
+        property of one child. While the label is in place, any Low-integrity process on the
+        machine can write there — not only the sandbox you started. The capability allowlist
+        restricts <em>which paths your child may write to</em>; the Low label changes <em>who the
+        folder is open to</em>.
+      </p>
+      <p class="prose">
+        That is why labelling is opt-in, why the tool refuses to label a filesystem root or to
+        demote a path containing a protected root such as <code>%SystemRoot%</code>,
+        <code>%ProgramFiles%</code> or <code>%ProgramData%</code>, and why
+        <code>-label medium</code> exists as a full undo. Grant a scratch folder, not your
+        documents.
+      </p>
+      <div class="note">
+        <p><strong>Two ways to keep the folder writable by fewer things.</strong> Use
+        <code>-integrity medium -label low</code> when you want the allowlist without handing the
+        child a Low token — the folder is still labelled Low, but the child stays at your level.
+        Or set <code>"capability": {"enabled": true}</code> with the label and narrow the grant to
+        one directory per task.</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Operational limits worth knowing before you rely on it</h2>
+      <h3>The executable's own label becomes the process's label</h3>
+      <p class="prose">
+        Windows applies the integrity label of the executable image to the resulting process. Put
+        <code>sbxshell.exe</code> in a Low-labelled folder and it runs at Low, then cannot relabel
+        anything above Low — including creating a directory in your <code>%TEMP%</code>. The tool
+        detects this and warns. Install it somewhere that is not Low-labelled.
+      </p>
+      <h3>Changing a label needs write-owner rights</h3>
+      <p class="prose">
+        Labelling or editing a descriptor requires full control of the object. A folder
+        provisioned by another sandbox is exactly where you do not have it. The tool reports the
+        denial; it does not try to take ownership.
+      </p>
+      <h3>Raising above Medium needs a privilege you do not have</h3>
+      <p class="prose">
+        <code>-integrity high</code> and <code>-label high</code> need
+        <code>SeTcbPrivilege</code> and <code>SeRelabelPrivilege</code>. Both are SYSTEM-only by
+        design; <code>high</code> exists for the SYSTEM case, not for an ordinary user.
+      </p>
+      <h3>Grants and labels outlive the run</h3>
+      <p class="prose">
+        Nothing is rolled back automatically, because the point is a workspace that stays usable
+        across commands. <code>-label medium</code> reverses a grant. A machine-wide allowlist
+        cache at <code>%ProgramData%\sbxshell\SIDCache.json</code> records path-to-SID mappings;
+        it is labelled Medium so a Low child cannot rewrite its own allowlist.
+      </p>
+      <h3>Don't execute from a granted folder</h3>
+      <p class="prose">
+        A grant makes a folder writable by a process you have chosen not to trust. If a
+        higher-integrity process later executes content from that folder — a script on
+        <code>PATH</code>, a build hook, a scheduled task — you have built a delivery path around
+        the sandbox yourself. Keep grants as pure data directories where you can.
+      </p>
+    </section>
+
+    <section>
+      <h2>If you need more than this</h2>
+      <p class="prose">
+        Read confinement, network control and isolation from hostile code are different problems
+        with different tools — a virtual machine, a container, AppContainer, or a separate machine.
+        <a href="/compare/">The comparison page sets out what each mechanism does and does not
+        confine</a>, so you can pick the right one instead of stretching this one.
+      </p>
+    </section>
+
+    <p class="height-note">
+      Describes sbxshell 0.1.x. Last reviewed 14 December 2026. If your use depends on a claim on
+      this page, verify it against the source in
+      <a href="https://github.com/SBXShell/SBXShell"><code>SBXShell/SBXShell</code></a>.
+    </p>
+  </article>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="cols">
+      <div>
+        <h2>sbxshell</h2>
+        <p>A Windows file-system sandbox without a VM. Restricted token, mandatory integrity label, per-path write allowlist.</p>
+      </div>
+      <div>
+        <h2>Site</h2>
+        <ul>
+          <li><a href="/how-it-works/">How it works</a></li>
+          <li><a href="/limits/">Limits and threat model</a></li>
+          <li><a href="/compare/">Compare with other mechanisms</a></li>
+          <li><a href="/install/">Install and build</a></li>
+          <li><a href="/faq/">FAQ</a></li>
+          <li><a href="/license/">License</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="https://github.com/SBXShell/SBXShell">Source on GitHub</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/releases/latest">Releases</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/blob/main/USAGE.md">USAGE.md</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/blob/main/VERSIONING.md">VERSIONING.md</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/blob/main/LICENSE.md">LICENSE.md</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>For machines</h2>
+        <ul>
+          <li><a href="/llms.txt">llms.txt</a></li>
+          <li><a href="/llms-full.txt">llms-full.txt</a></li>
+          <li><a href="/sitemap.xml">sitemap.xml</a></li>
+          <li><a href="/robots.txt">robots.txt</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <span>Source-available and dual-licensed. Describes sbxshell 0.1.x. Last updated 14 December 2026.</span>
+      <span>Cite this page as <code>sbxshell, https://sbxshell.github.io/</code></span>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

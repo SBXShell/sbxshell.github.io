@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How sbxshell works — restricted token, integrity label, capability SID allowlist</title>
+<meta name="description" content="The exact Windows mechanism behind sbxshell: CreateRestrictedToken with WRITE_RESTRICTED, a mandatory integrity label on each granted path, and one capability SID per path granting exactly three ACEs.">
+<link rel="canonical" href="https://sbxshell.github.io/how-it-works/">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0a1424">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="sbxshell">
+<meta property="og:title" content="How sbxshell works">
+<meta property="og:description" content="Restricted token, mandatory integrity label, and one capability SID per granted path with exactly three ACEs.">
+<meta property="og:url" content="https://sbxshell.github.io/how-it-works/">
+<meta property="og:image" content="https://sbxshell.github.io/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="sbxshell logo: a shell prompt on the dial of a riveted safe door">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://sbxshell.github.io/og-image.png">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="sitemap" type="application/xml" href="/sitemap.xml">
+<link rel="stylesheet" href="/assets/style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://sbxshell.github.io/how-it-works/#article",
+      "headline": "How sbxshell works",
+      "description": "The Windows mechanism behind sbxshell: a restricted copy of the caller's token with WRITE_RESTRICTED, a mandatory integrity label on each granted path, and one capability SID per path granting exactly three access-control entries.",
+      "datePublished": "2026-12-14",
+      "dateModified": "2026-12-14",
+      "inLanguage": "en",
+      "author": { "@id": "https://sbxshell.github.io/#org" },
+      "publisher": { "@id": "https://sbxshell.github.io/#org" },
+      "about": { "@id": "https://sbxshell.github.io/#software" },
+      "isPartOf": { "@id": "https://sbxshell.github.io/#website" },
+      "mainEntityOfPage": "https://sbxshell.github.io/how-it-works/"
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "sbxshell", "item": "https://sbxshell.github.io/" },
+        { "@type": "ListItem", "position": 2, "name": "How it works", "item": "https://sbxshell.github.io/how-it-works/" }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/icon-192.png" width="30" height="30" alt="" decoding="async">sbxshell</a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/how-it-works/" aria-current="page">How it works</a>
+      <a href="/limits/">Limits</a>
+      <a href="/compare/">Compare</a>
+      <a href="/install/">Install</a>
+      <a href="/faq/">FAQ</a>
+      <a href="https://github.com/SBXShell/SBXShell">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <article class="wrap">
+    <p class="eyebrow">Mechanism</p>
+    <h1 style="font-size:clamp(1.9rem,4vw,2.6rem);letter-spacing:-0.025em;line-height:1.15;margin:0 0 1rem;max-width:26ch;text-wrap:balance">
+      How sbxshell confines a process without a hypervisor
+    </h1>
+    <p class="lede">
+      sbxshell uses four facilities Windows already ships — a restricted token, a mandatory
+      integrity label, a second access check driven by restricting SIDs, and a job object.
+      Nothing is installed, nothing is bypassed, and no feature is undocumented.
+    </p>
+
+    <section>
+      <h2>In one sentence</h2>
+      <p class="prose">
+        It derives a restricted copy of <em>your own</em> token, optionally lowers that copy's
+        integrity level, labels each granted folder Low with a no-write-up entry, and adds one
+        capability SID per folder as a restricting SID — so the kernel runs a second access check
+        for write-class access only, and a write succeeds only where an entry names one of those
+        capability SIDs.
+      </p>
+    </section>
+
+    <section>
+      <h2>Step 1 — Derive the token from your own</h2>
+      <p class="prose">
+        <code>OpenProcessToken</code> opens the caller's process token with
+        <code>TOKEN_ALL_ACCESS</code>, and <code>CreateRestrictedToken</code> derives a restricted
+        copy with <code>DISABLE_MAX_PRIVILEGE</code> by default, so only
+        <code>SeChangeNotifyPrivilege</code> survives.
+      </p>
+      <p class="prose">
+        Deriving from your own token is the whole trick: it is what lets an unelevated user call
+        <code>CreateProcessAsUser</code> without holding
+        <code>SeAssignPrimaryTokenPrivilege</code>. The tool never calls <code>LogonUser</code>,
+        never requests elevation, and never sets <code>TOKEN_RESTRICTED</code> flags it cannot
+        justify.
+      </p>
+      <div class="note">
+        <p><strong>Why not a new logon?</strong> A fresh logon session would need credentials or
+        <code>SeTcbPrivilege</code>, and it would produce a process that is not you — a different
+        desktop, a different profile, a different set of mapped drives. A restricted copy keeps
+        your environment and removes capability.</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Step 2 — Set the process integrity level</h2>
+      <p class="prose">
+        With <code>-integrity low</code>, <code>SetTokenInformation</code> with
+        <code>TokenIntegrityLevel</code> writes <code>S-1-16-4096</code> into the derived token.
+        Lowering an integrity level needs no special privilege; raising one needs
+        <code>SeTcbPrivilege</code>, which is why <code>-integrity high</code> normally fails for
+        an ordinary user and exists only for the SYSTEM case.
+      </p>
+      <p class="prose">
+        This setting decides <strong>what the child process may write to</strong> — and nothing
+        else. It does not touch the filesystem.
+      </p>
+    </section>
+
+    <section>
+      <h2>Step 3 — Label the granted paths</h2>
+      <p class="prose">
+        Each path given with <code>-path</code> receives a mandatory label through
+        <code>SetNamedSecurityInfo</code> with <code>LABEL_SECURITY_INFORMATION</code>. The label
+        is a single no-write-up ACE in the object's SACL:
+      </p>
+      <pre><code>directory   S:(ML;OICI;NW;;;S-1-16-4096)
+file        S:(ML;;NW;;;S-1-16-4096)</code></pre>
+      <p class="prose">
+        <code>OI</code> and <code>CI</code> mean the label is inherited by objects created inside
+        the folder later, so new files stay writable without another pass.
+      </p>
+      <p class="prose">
+        This setting decides <strong>which objects are writable</strong> — and nothing else. A
+        folder that already carries the expected label is skipped rather than rewritten, but the
+        result is still read back and verified. That keeps reruns idempotent, and it is what lets
+        the tool work on a folder whose descriptor you can read but not change.
+      </p>
+    </section>
+
+    <section>
+      <h2>Step 4 — Install the write allowlist</h2>
+      <p class="prose">
+        A Low label alone confines writes <em>upward</em> only. Every other Low object stays
+        writable, so two “isolated” sandboxes could write into each other. The allowlist closes
+        that gap: each granted path gets a <strong>capability SID</strong>, and the child token
+        carries it as a <em>restricting</em> SID alongside your logon SID and
+        <code>Everyone</code>.
+      </p>
+      <p class="prose">
+        The SID has the form <code>S-1-4-&lt;a&gt;-&lt;b&gt;</code> and is derived from the
+        folder's canonical path, resolved through <code>GetFinalPathNameByHandle</code> and folded
+        to lower case — so <code>D:\A</code>, <code>d:\a\</code>, <code>D:\A\\</code> and
+        <code>\\?\D:\A</code> all land on one SID and one set of entries instead of stacking a
+        second grant.
+      </p>
+      <div class="warn">
+        <p><strong>Why <code>S-1-4</code> and not an AppContainer SID?</strong>
+        <code>CreateRestrictedToken</code> rejects an <code>S-1-15-3-1024-*</code> capability SID
+        as a restricting SID with <code>ERROR_INVALID_PARAMETER</code>. The <code>S-1-4</code>
+        form is accepted. The capability SID is not a secret: its power lives entirely in the
+        entries that name it.</p>
+      </div>
+
+      <h3>Exactly three entries, never more</h3>
+      <div class="table-scroll">
+        <table>
+          <caption>A granted directory. Files get the first entry only.</caption>
+          <thead>
+            <tr><th scope="col">Entry</th><th scope="col">Scope</th><th scope="col">Purpose</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Allow the capability SID</th>
+              <td><code>(OI)(CI)</code></td>
+              <td>Write, append, delete and delete-child — <strong>without</strong>
+                <code>WRITE_DAC</code> or <code>WRITE_OWNER</code>, so the child cannot edit its
+                way out of the grant, and without <code>READ_CONTROL</code>.</td>
+            </tr>
+            <tr>
+              <th scope="row">Deny <code>Everyone</code></th>
+              <td><code>(CI)</code></td>
+              <td><code>FILE_DELETE_CHILD</code> on directories, so the child cannot unlink files
+                it may not write.</td>
+            </tr>
+            <tr>
+              <th scope="row">Deny the capability SID</th>
+              <td>root only, non-inheritable</td>
+              <td><code>DELETE</code> and <code>FILE_DELETE_CHILD</code> on the granted root, so
+                the child cannot delete the folder that grants it.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>The kernel does the enforcing</h2>
+      <p class="prose">
+        <code>WRITE_RESTRICTED</code> makes the kernel run the access check twice: once against
+        the token's normal SIDs, and once — <strong>for write-class access only</strong> — against
+        the restricting SIDs. A read never consults the allowlist, which is why compilers and
+        package managers keep working, and why read confinement is out of scope rather than
+        unfinished.
+      </p>
+      <p class="prose">
+        After the token is created, the tool merges <code>FILE_ALL_ACCESS</code> for each
+        capability SID into the token's <em>default</em> descriptor
+        (<code>TokenDefaultDacl</code>). Without that, an object the child creates itself would
+        get a default descriptor with no restricting SID, and the child could not write to the file
+        it just made.
+      </p>
+    </section>
+
+    <section>
+      <h2>Children that already existed</h2>
+      <p class="prose">
+        <code>(OI)(CI)</code> only covers objects created <em>after</em> the label is written. A
+        file already inside a granted folder keeps its old descriptor, and because the parent is
+        writable, no-write-up does not stop a Low child from deleting it and putting a Low file in
+        its place.
+      </p>
+      <p class="prose">
+        So the first provisioning of a directory walks the existing tree and stamps every child
+        with the root's label and entry. Reruns skip objects that already look right;
+        <code>-recursive</code> forces the walk again, which is how an interrupted run on a large
+        tree is repaired.
+      </p>
+    </section>
+
+    <section>
+      <h2>Lifetime, temp directory, and verification</h2>
+      <p class="prose">
+        The child is created with <code>CreateProcessAsUser</code> through
+        <code>exec.Cmd.SysProcAttr.Token</code>, placed in a job object configured with
+        <code>JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE</code>, and left attached to your console. No
+        sandboxed process outlives the launcher, including a background grandchild.
+      </p>
+      <p class="prose">
+        The child also gets a private <code>TEMP</code>/<code>TMP</code> labelled to the
+        <em>child's</em> level, and removed on exit. Without it most Windows tools fail inside a
+        Low sandbox, because the inherited temp directory sits at a higher integrity level. That
+        directory follows the process level, never the <code>-label</code> value — with
+        <code>-integrity medium -label low</code>, labelling it Low would break every tool the
+        child runs.
+      </p>
+      <p class="prose">
+        Every label and every allow entry is read back and compared before the child starts. If
+        anything fails, the child is never launched — and the token is built first, so a bad token
+        cannot leave half-labelled paths behind.
+      </p>
+    </section>
+
+    <section>
+      <h2>Two independent knobs</h2>
+      <p class="prose">
+        <code>-integrity</code> is about the <strong>process</strong>. <code>-label</code> is
+        about the <strong>paths</strong>. Neither implies the other, and the summary printed
+        before launch says which of the two actually happened.
+      </p>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th scope="col"><code>-integrity</code></th><th scope="col">Child process</th><th scope="col">Effect</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row"><code>medium</code> (default)</th><td>Your level, privileges stripped</td><td>No integrity change at all.</td></tr>
+            <tr><th scope="row"><code>low</code></th><td>Low (<code>S-1-16-4096</code>)</td><td>The child can only write to Low or lower objects.</td></tr>
+            <tr><th scope="row"><code>high</code></th><td>High (<code>S-1-16-12288</code>)</td><td>Normally fails for a normal user: raising a token needs <code>SeTcbPrivilege</code>.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr><th scope="col"><code>-label</code></th><th scope="col">Paths</th><th scope="col">Effect</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row"><code>none</code> (default)</th><td>Untouched</td><td>Nothing is relabelled, nothing is at risk.</td></tr>
+            <tr><th scope="row"><code>low</code></th><td>Low (<code>S-1-16-4096</code>)</td><td>Low-integrity processes may write there, and the write allowlist is installed.</td></tr>
+            <tr><th scope="row"><code>medium</code></th><td>Medium (<code>S-1-16-8192</code>)</td><td>Restores the normal label and removes the allowlist — this is the undo.</td></tr>
+            <tr><th scope="row"><code>high</code></th><td>High (<code>S-1-16-12288</code>)</td><td>Needs <code>SeRelabelPrivilege</code>, so normally SYSTEM only.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>Undo and exit codes</h2>
+      <p class="prose">
+        Labelling and granting are persistent changes to the objects, so the tool provides the
+        inverse. <code>-label medium</code> removes the capability entries, the
+        <code>Everyone</code> delete-child deny and the root delete deny, and restores the Medium
+        label — a complete undo, not only a relabel.
+      </p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">Code</th><th scope="col">Meaning</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>0</code></th><td>The child exited <code>0</code>, or an information flag was used and nothing ran.</td></tr>
+            <tr><th scope="row"><code><em>n</em></code></th><td>The child's own exit code.</td></tr>
+            <tr><th scope="row"><code>1</code></th><td><code>sbxshell</code> itself failed — bad token, denied label, unusable cache. The child was not started.</td></tr>
+            <tr><th scope="row"><code>2</code></th><td>Usage error: unknown flag, missing <code>-exec</code>, invalid level.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="prose">
+        The user-facing reference — every flag, the config file, the SID cache, troubleshooting —
+        is <a href="https://github.com/SBXShell/SBXShell/blob/main/USAGE.md">USAGE.md</a>.
+      </p>
+    </section>
+
+    <p class="height-note">
+      Describes sbxshell 0.1.x. Every API named here is documented by Microsoft; the behaviour
+      above is what the source in
+      <a href="https://github.com/SBXShell/SBXShell"><code>SBXShell/SBXShell</code></a> does, and
+      the end-to-end tests assert it.
+    </p>
+  </article>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="cols">
+      <div>
+        <h2>sbxshell</h2>
+        <p>A Windows file-system sandbox without a VM. Restricted token, mandatory integrity label, per-path write allowlist.</p>
+      </div>
+      <div>
+        <h2>Site</h2>
+        <ul>
+          <li><a href="/how-it-works/">How it works</a></li>
+          <li><a href="/limits/">Limits and threat model</a></li>
+          <li><a href="/compare/">Compare with other mechanisms</a></li>
+          <li><a href="/install/">Install and build</a></li>
+          <li><a href="/faq/">FAQ</a></li>
+          <li><a href="/license/">License</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="https://github.com/SBXShell/SBXShell">Source on GitHub</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/releases/latest">Releases</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/blob/main/USAGE.md">USAGE.md</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/blob/main/VERSIONING.md">VERSIONING.md</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/blob/main/LICENSE.md">LICENSE.md</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>For machines</h2>
+        <ul>
+          <li><a href="/llms.txt">llms.txt</a></li>
+          <li><a href="/llms-full.txt">llms-full.txt</a></li>
+          <li><a href="/sitemap.xml">sitemap.xml</a></li>
+          <li><a href="/robots.txt">robots.txt</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <span>Source-available and dual-licensed. Describes sbxshell 0.1.x. Last updated 14 December 2026.</span>
+      <span>Cite this page as <code>sbxshell, https://sbxshell.github.io/</code></span>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

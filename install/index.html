@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install sbxshell — download, verify, build, and undo a sandbox</title>
+<meta name="description" content="Download the sbxshell Windows binary for amd64 or arm64, verify its SHA-256 checksum, put it on PATH, build it from source with Go, and reverse a sandbox with -label medium.">
+<link rel="canonical" href="https://sbxshell.github.io/install/">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0a1424">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="sbxshell">
+<meta property="og:title" content="Install sbxshell">
+<meta property="og:description" content="Download, verify and install the sbxshell Windows binary, or build it from source.">
+<meta property="og:url" content="https://sbxshell.github.io/install/">
+<meta property="og:image" content="https://sbxshell.github.io/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="sbxshell logo: a shell prompt on the dial of a riveted safe door">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://sbxshell.github.io/og-image.png">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="sitemap" type="application/xml" href="/sitemap.xml">
+<link rel="stylesheet" href="/assets/style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "HowTo",
+      "@id": "https://sbxshell.github.io/install/#howto",
+      "name": "Install sbxshell on Windows",
+      "description": "Download the sbxshell Windows binary, verify its checksum, and put it on PATH.",
+      "totalTime": "PT2M",
+      "inLanguage": "en",
+      "about": { "@id": "https://sbxshell.github.io/#software" },
+      "step": [
+        {
+          "@type": "HowToStep",
+          "name": "Download the release",
+          "text": "Download sbxshell-<version>-windows-amd64.zip or the arm64 build from the latest GitHub release, and its SHA256SUMS.txt."
+        },
+        {
+          "@type": "HowToStep",
+          "name": "Verify the checksum",
+          "text": "Compare Get-FileHash -Algorithm SHA256 of the downloaded zip with the matching line in SHA256SUMS.txt."
+        },
+        {
+          "@type": "HowToStep",
+          "name": "Put the executable on PATH",
+          "text": "Extract sbxshell.exe into a folder that is not low-labelled, such as %LOCALAPPDATA%\\Programs, and add that folder to PATH."
+        },
+        {
+          "@type": "HowToStep",
+          "name": "Confirm the build",
+          "text": "Run sbxshell -version to print the version, then sbxshell -path <folder> -integrity low -label low -exec cmd.exe -dry-run to preview the sandbox without changing anything."
+        }
+      ]
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "sbxshell", "item": "https://sbxshell.github.io/" },
+        { "@type": "ListItem", "position": 2, "name": "Install", "item": "https://sbxshell.github.io/install/" }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/icon-192.png" width="30" height="30" alt="" decoding="async">sbxshell</a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/how-it-works/">How it works</a>
+      <a href="/limits/">Limits</a>
+      <a href="/compare/">Compare</a>
+      <a href="/install/" aria-current="page">Install</a>
+      <a href="/faq/">FAQ</a>
+      <a href="https://github.com/SBXShell/SBXShell">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <article class="wrap">
+    <p class="eyebrow">Install</p>
+    <h1 style="font-size:clamp(1.9rem,4vw,2.6rem);letter-spacing:-0.025em;line-height:1.15;margin:0 0 1rem;max-width:24ch;text-wrap:balance">
+      One executable, no installer
+    </h1>
+    <p class="lede">
+      sbxshell is a single static <code>.exe</code> with no runtime, no service and no driver.
+      Download it, verify the checksum, and put it somewhere on <code>PATH</code>.
+    </p>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="https://github.com/SBXShell/SBXShell/releases/latest">Latest release</a>
+      <a class="btn" href="https://github.com/SBXShell/SBXShell/releases">All releases</a>
+    </div>
+
+    <section>
+      <h2>1. Download</h2>
+      <p class="prose">
+        Each release attaches two archives and the bare executables, plus a
+        <code>SHA256SUMS.txt</code>:
+      </p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th scope="col">Asset</th><th scope="col">For</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><code>sbxshell-&lt;version&gt;-windows-amd64.zip</code></th><td>64-bit Intel and AMD Windows</td></tr>
+            <tr><th scope="row"><code>sbxshell-&lt;version&gt;-windows-arm64.zip</code></th><td>Windows on ARM</td></tr>
+            <tr><th scope="row"><code>SHA256SUMS.txt</code></th><td>Checksums for every asset in that release</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="prose">
+        The archives also contain <code>README.md</code>, <code>USAGE.md</code>,
+        <code>VERSIONING.md</code> and <code>LICENSE.md</code>. The license is compiled into the
+        binary as well, so <code>sbxshell -license</code> works from a bare
+        <code>.exe</code> — which is also how the MIT notice requirement is met for binary-only
+        distribution.
+      </p>
+    </section>
+
+    <section>
+      <h2>2. Verify the checksum</h2>
+      <pre><code><span class="prompt">PS&gt;</span> Get-FileHash -Algorithm SHA256 .\sbxshell-0.1.0-windows-amd64.zip
+<span class="prompt">PS&gt;</span> Get-Content .\SHA256SUMS.txt | Select-String 'amd64'</code></pre>
+      <p class="prose">
+        The two values must match. Every release is built by the project's own workflow from the
+        tagged commit; no binary is uploaded by hand, so the published checksums always describe
+        what CI produced.
+      </p>
+    </section>
+
+    <section>
+      <h2>3. Put it on PATH</h2>
+      <pre><code><span class="prompt">PS&gt;</span> Expand-Archive .\sbxshell-0.1.0-windows-amd64.zip -DestinationPath $env:LOCALAPPDATA\Programs\sbxshell
+<span class="prompt">PS&gt;</span> $env:PATH = "$env:LOCALAPPDATA\Programs\sbxshell;$env:PATH"</code></pre>
+      <div class="warn">
+        <p><strong>Install it in a folder that is not low-labelled.</strong> Windows applies the
+        integrity label of the executable image to the process it starts. Put
+        <code>sbxshell.exe</code> in a folder that some other sandbox has relabelled Low and the
+        tool runs at Low, then cannot relabel anything above Low — it will fail with
+        <code>Access is denied</code> and warn you. An ordinary developer folder under your profile
+        is fine.</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>4. Confirm and preview</h2>
+      <pre><code><span class="prompt">PS&gt;</span> sbxshell -version
+sbxshell 0.1.0
+
+<span class="prompt">PS&gt;</span> sbxshell -path "D:\work\scratch" -integrity low -label low -exec cmd.exe -dry-run</code></pre>
+      <p class="prose">
+        <code>-dry-run</code> prints the plan and changes nothing, which is the right first run on
+        a folder you care about. <code>-help</code>, <code>-license</code> and
+        <code>-version</code> are information flags: each prints and exits <code>0</code> before
+        any config is read or any path is touched, so they are safe anywhere.
+      </p>
+    </section>
+
+    <section>
+      <h2>Build from source</h2>
+      <p class="prose">
+        Windows 10 or 11 with Go 1.26 or newer. The only dependency is
+        <code>golang.org/x/sys/windows</code>.
+      </p>
+      <pre><code><span class="prompt">PS&gt;</span> git clone https://github.com/SBXShell/SBXShell.git
+<span class="prompt">PS&gt;</span> cd SBXShell
+<span class="prompt">PS&gt;</span> go build -o "$env:LOCALAPPDATA\Programs\sbxshell.exe" .
+<span class="prompt">PS&gt;</span> go test ./...</code></pre>
+      <p class="prose">
+        The version comes from the git tag rather than a hardcoded string: a plain build at a
+        tagged commit reports the tag, a dirty tree gains <code>+dirty</code>, and a commit past
+        the tag reports a Go pseudo-version. The release build pins the tag with
+        <code>-ldflags -X</code>. See
+        <a href="https://github.com/SBXShell/SBXShell/blob/main/VERSIONING.md">VERSIONING.md</a>.
+      </p>
+      <p class="prose">
+        Cross-compiling needs no CGo: <code>$env:GOARCH = "arm64"</code> before <code>go build</code>
+        produces an ARM64 binary.
+      </p>
+    </section>
+
+    <section>
+      <h2>A config file, if you run it often</h2>
+      <pre><code>{
+  "exec": "cmd.exe",
+  "paths": ["D:\\work\\scratch"],
+  "cwd": "D:\\work\\scratch",
+  "integrity": "low",
+  "label": { "level": "low" }
+}</code></pre>
+      <pre><code><span class="prompt">PS&gt;</span> sbxshell -config config.json</code></pre>
+      <p class="prose">
+        Command-line flags win over the file, and <code>-path</code> on the command line
+        <em>adds to</em> the file's paths rather than replacing them — so the file can carry the
+        baseline grants and a one-off run can add a scratch folder on top. Unknown fields are
+        rejected, so a typo fails loudly.
+      </p>
+    </section>
+
+    <section>
+      <h2>Undo, and uninstall</h2>
+      <p class="prose">
+        The binary is easy: delete it. The changes it made are not automatic, because the point is
+        a workspace that stays usable across commands. Reverse a sandbox with the inverse label:
+      </p>
+      <pre><code><span class="prompt">PS&gt;</span> sbxshell -path "D:\work\scratch" -label medium -exec cmd.exe</code></pre>
+      <p class="prose">
+        That removes the capability entries, the <code>Everyone</code> delete-child deny and the
+        root delete deny, and restores the Medium label. If you also used <code>-label low</code>
+        on other folders, reverse each one. A machine-wide cache at
+        <code>%ProgramData%\sbxshell\SIDCache.json</code> records the path-to-SID mappings; it is
+        safe to delete once no folder is labelled, and deleting it while grants are live would
+        orphan those entries.
+      </p>
+      <p class="prose">
+        Full detail, including the working-directory cache fallback and the repair mode, is in
+        <a href="https://github.com/SBXShell/SBXShell/blob/main/USAGE.md">USAGE.md</a>.
+      </p>
+    </section>
+  </article>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="cols">
+      <div>
+        <h2>sbxshell</h2>
+        <p>A Windows file-system sandbox without a VM. Restricted token, mandatory integrity label, per-path write allowlist.</p>
+      </div>
+      <div>
+        <h2>Site</h2>
+        <ul>
+          <li><a href="/how-it-works/">How it works</a></li>
+          <li><a href="/limits/">Limits and threat model</a></li>
+          <li><a href="/compare/">Compare with other mechanisms</a></li>
+          <li><a href="/install/">Install and build</a></li>
+          <li><a href="/faq/">FAQ</a></li>
+          <li><a href="/license/">License</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="https://github.com/SBXShell/SBXShell">Source on GitHub</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/releases/latest">Releases</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/blob/main/USAGE.md">USAGE.md</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/blob/main/VERSIONING.md">VERSIONING.md</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/blob/main/LICENSE.md">LICENSE.md</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>For machines</h2>
+        <ul>
+          <li><a href="/llms.txt">llms.txt</a></li>
+          <li><a href="/llms-full.txt">llms-full.txt</a></li>
+          <li><a href="/sitemap.xml">sitemap.xml</a></li>
+          <li><a href="/robots.txt">robots.txt</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <span>Source-available and dual-licensed. Describes sbxshell 0.1.x. Last updated 14 December 2026.</span>
+      <span>Cite this page as <code>sbxshell, https://sbxshell.github.io/</code></span>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
