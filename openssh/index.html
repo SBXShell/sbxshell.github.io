@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Windows OpenSSH ForceCommand sandbox — an SSH shell that can only write in one folder</title>
+<meta name="description" content="Windows OpenSSH has no ChrootDirectory. Put sbxshell behind sshd ForceCommand and an SSH session can write in one folder and nowhere else — no VM, no container, and no administrator rights at session time.">
+<link rel="canonical" href="https://sbxshell.github.io/openssh/">
+<meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0a1424">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="sbxshell">
+<meta property="og:title" content="A Windows SSH account that can only write in one folder">
+<meta property="og:description" content="ForceCommand picks the command; sbxshell confines where it can write. Together: a guest shell over Windows OpenSSH.">
+<meta property="og:url" content="https://sbxshell.github.io/openssh/">
+<meta property="og:image" content="https://sbxshell.github.io/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="sbxshell logo: a shell prompt on the dial of a riveted safe door">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://sbxshell.github.io/og-image.png">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="sitemap" type="application/xml" href="/sitemap.xml">
+<link rel="stylesheet" href="/assets/style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "@id": "https://sbxshell.github.io/openssh/#article",
+      "headline": "A Windows SSH account that can only write in one folder",
+      "description": "Windows OpenSSH has no ChrootDirectory. Combining sshd ForceCommand with sbxshell confines an SSH session's writes to a single folder, with no virtual machine, container or driver.",
+      "inLanguage": "en",
+      "dateModified": "2026-12-14",
+      "proficiencyLevel": "Expert",
+      "isPartOf": { "@id": "https://sbxshell.github.io/#website" },
+      "about": { "@id": "https://sbxshell.github.io/#software" },
+      "mainEntityOfPage": "https://sbxshell.github.io/openssh/"
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "sbxshell", "item": "https://sbxshell.github.io/" },
+        { "@type": "ListItem", "position": 2, "name": "OpenSSH", "item": "https://sbxshell.github.io/openssh/" }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="/"><img src="/icon-192.png" width="30" height="30" alt="" decoding="async">sbxshell</a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="/how-it-works/">How it works</a>
+      <a href="/limits/">Limits</a>
+      <a href="/compare/">Compare</a>
+      <a href="/install/">Install</a>
+      <a href="/faq/">FAQ</a>
+      <a href="https://github.com/SBXShell/SBXShell">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <article class="wrap">
+    <p class="eyebrow">Recipe</p>
+    <h1 style="font-size:clamp(1.9rem,4vw,2.6rem);letter-spacing:-0.025em;line-height:1.15;margin:0 0 1rem;max-width:26ch;text-wrap:balance">
+      A Windows SSH account that can only write in one folder
+    </h1>
+    <p class="lede">
+      Windows OpenSSH has no <code>ChrootDirectory</code>. <code>ForceCommand</code> decides
+      <em>which</em> command runs but confines nothing. Put sbxshell behind it and the session
+      gets a shell whose writes are confined to one folder — while
+      <code>ForceCommand</code> keeps ignoring whatever command the client asked for.
+    </p>
+
+    <div class="note">
+      <p><strong>This narrows where a session may write; it does not hide the filesystem.</strong>
+      Reads, the network and the registry are not confined, and it is not a boundary against a
+      hostile user with the same rights as the account you hand out. If you need a real boundary,
+      you need a machine. See <a href="/limits/">Limits</a>.</p>
+    </div>
+
+    <section>
+      <h2>Why ForceCommand alone is not enough</h2>
+      <p class="prose">
+        A <code>ForceCommand</code> in <code>sshd_config</code> replaces the command the client
+        asked for, and it also skips <code>~/.ssh/rc</code> — which is what people reach for to
+        stop an SSH account from running arbitrary programs. It is a good control, but it says
+        nothing about what that command may then do. The forced process still runs with the
+        account's full rights, so it can write anywhere the account can: its profile,
+        <code>%TEMP%</code>, any folder it happens to own.
+      </p>
+      <p class="prose">
+        Windows has no chroot, so there is nothing to pin the filesystem view to. What Windows does
+        have is the mechanism sbxshell uses: a restricted token with <code>WRITE_RESTRICTED</code>,
+        plus a mandatory integrity label on the folder you mean to allow.
+      </p>
+    </section>
+
+    <section>
+      <h2>The shape</h2>
+      <pre><code>sshd  →  ForceCommand  →  sbxshell  →  cmd.exe</code></pre>
+      <p class="prose">
+        <code>sshd</code> still authenticates, still allocates the PTY, still applies the
+        <code>Match</code> block. It starts <code>sbxshell</code> as the account instead of the
+        client's requested command. sbxshell then derives a restricted copy of that account's
+        token, drops the child to Low integrity, and installs the per-path write allowlist before
+        starting <code>cmd.exe</code> — from which point writes reach
+        <code>D:\srv\guest</code> and nowhere else.
+      </p>
+    </section>
+
+    <section>
+      <h2>Configure it</h2>
+
+      <h3>1. Install at a space-free path</h3>
+      <p class="prose">
+        Put <code>sbxshell.exe</code> somewhere the accounts can read and execute, with no spaces
+        in the path — <code>C:\ProgramData\sbxshell\</code> is the obvious choice. The reason is
+        the next step: Win32-OpenSSH runs a force command through <code>cmd.exe /c</code>, so the
+        line you write in <code>sshd_config</code> is parsed by <code>cmd.exe</code> before it ever
+        reaches the program.
+      </p>
+
+      <h3>2. Provision the folder once, as an administrator</h3>
+      <pre><code><span class="prompt">PS&gt;</span> sbxshell -path "D:\srv\guest" -integrity low -label low -exec cmd.exe</code></pre>
+      <p class="prose">
+        This is the step that needs rights, and it is why the recipe works for a standard account
+        afterwards. Writing the integrity label and granting the capability ACE both need
+        <em>write-owner</em> rights on the folder, which "Modify" does not include. Do it once and
+        every later session finds the label and the three ACEs already in place, so it only
+        verifies them and never needs those rights.
+      </p>
+      <p class="prose">
+        Give the SSH account <strong>Modify</strong> on that folder at the same time. The
+        access check runs twice: once against the account's own rights, then once — for
+        write-class access only — against the capability SIDs. The intersection is what the
+        session can write, so the account's own rights are the outer bound and the sandbox narrows
+        them. A folder the account cannot write to in the first place stays unwritable inside the
+        sandbox.
+      </p>
+
+      <h3>3. Add the Match block</h3>
+      <p class="prose">
+        Append to <code>C:\ProgramData\ssh\sshd_config</code>. Match blocks run to the end of the
+        file, so this belongs last:
+      </p>
+      <pre><code>Match User guest
+    ForceCommand C:/ProgramData/sbxshell/sbxshell.exe -path D:/srv/guest -integrity low -label low -exec C:/Windows/System32/cmd.exe</code></pre>
+      <p class="prose">
+        It is <em>one line</em> in the file — the break above is this page wrapping it. Forward
+        slashes, no spaces outside them, no nested quotes. If you would rather keep the spaces,
+        point <code>ForceCommand</code> at a small <code>.cmd</code> wrapper in the same folder and
+        let the wrapper hold the quoting — that file must then live somewhere the accounts cannot
+        write.
+      </p>
+
+      <h3>4. Restart the service and connect</h3>
+      <pre><code><span class="prompt">PS&gt;</span> Restart-Service sshd
+<span class="prompt">PS&gt;</span> ssh guest@host</code></pre>
+    </section>
+
+    <section>
+      <h2>Check that it worked</h2>
+      <p class="prose">Inside the session, one write should succeed and one should not:</p>
+      <pre><code><span class="prompt">C:\&gt;</span> echo inside&gt; D:\srv\guest\probe.txt
+<span class="prompt">C:\&gt;</span> echo outside&gt; C:\Windows\probe.txt
+Access is denied.</code></pre>
+      <p class="prose">
+        The second line is the whole point. Note that it fails even for an account that could
+        otherwise write there, and that a write into <em>another</em> sbxshell folder fails the
+        same way.
+      </p>
+    </section>
+
+    <section>
+      <h2>What the session still can do</h2>
+      <ul class="ticks">
+        <li class="no"><strong>Read the machine.</strong> Only write-class access takes the second check.</li>
+        <li class="no"><strong>Use the network.</strong> Integrity labels are not a firewall.</li>
+        <li class="no"><strong>Run programs.</strong> <code>ForceCommand</code> fixes the entry point, not the exit: the shell can start anything the account can execute.</li>
+        <li class="no"><strong>Use SFTP.</strong> <code>ForceCommand</code> overrides subsystem requests too, so a forced account cannot use SFTP — give file transfer its own account if you need both.</li>
+      </ul>
+
+      <div class="warn">
+        <p><strong>The label is a property of the folder, not of the session.</strong> Once
+        <code>D:\srv\guest</code> is Low-labelled, <em>any</em> Low-integrity process on the machine
+        can write there, not just the SSH session. That is the trade this recipe makes: an
+        ordinary folder that one class of process may write to, instead of a separate machine.
+        <a href="/limits/">The Limits page covers the rest.</a></p>
+      </div>
+    </section>
+
+    <section>
+      <h2>When the connection drops</h2>
+      <p class="prose">
+        Nothing is left behind. The child tree lives in a job object configured with
+        <code>JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE</code>, so when <code>sbxshell</code> exits — a
+        dropped connection, a hung-up client, <kbd>Ctrl</kbd>+<kbd>C</kbd> — every process the
+        session started dies with it. That includes a detached grandchild that would otherwise keep
+        running as the account after the session ends.
+      </p>
+    </section>
+
+    <p class="height-note">
+      The flag reference for all of this is
+      <a href="https://github.com/SBXShell/SBXShell/blob/main/USAGE.md">USAGE.md</a>.
+      Describes sbxshell 0.1.x.
+    </p>
+  </article>
+</main>
+
+<footer class="site-foot">
+  <div class="wrap">
+    <div class="cols">
+      <div>
+        <h2>sbxshell</h2>
+        <p>A Windows file-system sandbox without a VM. Restricted token, mandatory integrity label, per-path write allowlist.</p>
+      </div>
+      <div>
+        <h2>Site</h2>
+        <ul>
+          <li><a href="/how-it-works/">How it works</a></li>
+          <li><a href="/limits/">Limits and threat model</a></li>
+          <li><a href="/compare/">Compare with other mechanisms</a></li>
+          <li><a href="/openssh/">OpenSSH and ForceCommand</a></li>
+          <li><a href="/install/">Install and build</a></li>
+          <li><a href="/faq/">FAQ</a></li>
+          <li><a href="/license/">License</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Project</h2>
+        <ul>
+          <li><a href="https://github.com/SBXShell/SBXShell">Source on GitHub</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/releases/latest">Releases</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/blob/main/USAGE.md">USAGE.md</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/blob/main/VERSIONING.md">VERSIONING.md</a></li>
+          <li><a href="https://github.com/SBXShell/SBXShell/blob/main/LICENSE.md">LICENSE.md</a></li>
+        </ul>
+      </div>
+      <div>
+        <h2>For machines</h2>
+        <ul>
+          <li><a href="/llms.txt">llms.txt</a></li>
+          <li><a href="/llms-full.txt">llms-full.txt</a></li>
+          <li><a href="/sitemap.xml">sitemap.xml</a></li>
+          <li><a href="/robots.txt">robots.txt</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="colophon">
+      <span>Source-available and dual-licensed. Describes sbxshell 0.1.x. Last updated 14 December 2026.</span>
+      <span>Cite this page as <code>sbxshell, https://sbxshell.github.io/openssh/</code></span>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>

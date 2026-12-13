@@ -13,6 +13,7 @@ Source: https://github.com/SBXShell/SBXShell
 - [How it works](https://sbxshell.github.io/how-it-works/): the exact mechanism — `CreateRestrictedToken` on the caller's own token, `WRITE_RESTRICTED`, mandatory integrity labels, one capability SID per granted path with exactly three ACEs, the double access check, the job object, and the verify-or-refuse rule.
 - [Limits and threat model](https://sbxshell.github.io/limits/): what it stops, what it does not stop, and the operational caveats — including that `-label low` is a persistent downgrade of the folder.
 - [Compare](https://sbxshell.github.io/compare/): Windows Sandbox, Defender Application Guard, AppContainer, job objects, WDAC and AppLocker, integrity levels alone, restricted tokens alone, Sandboxie, Hyper-V / WSL2 / Docker — compared on writes, reads, network and setup cost.
+- [OpenSSH and ForceCommand](https://sbxshell.github.io/openssh/): a recipe for Windows OpenSSH — point `ForceCommand` at sbxshell and an SSH session can write in one folder and nowhere else.
 - [Install](https://sbxshell.github.io/install/): download, SHA-256 verification, PATH, build from source, config file, undo.
 - [FAQ](https://sbxshell.github.io/faq/): administrator rights, reads, network, Windows Home, ARM64, crash behaviour, undo, licensing, CI.
 - [License](https://sbxshell.github.io/license/): who is covered, what people get wrong, and how to inquire about a commercial license.
@@ -36,6 +37,7 @@ Source: https://github.com/SBXShell/SBXShell
 - Works on Windows 10 and 11, including Home, on amd64 and arm64.
 - A child tree is killed when the launcher exits (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`).
 - `-label medium` is the undo: it removes the capability ACEs and restores the normal label.
+- Behind Windows OpenSSH `ForceCommand` it confines an SSH session's writes to one folder; Windows OpenSSH has no `ChrootDirectory` of its own.
 
 ## Typical invocation
 

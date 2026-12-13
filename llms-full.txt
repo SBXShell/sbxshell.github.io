@@ -7,7 +7,7 @@
 - Releases: https://github.com/SBXShell/SBXShell/releases
 - Version described: sbxshell 0.1.x
 - Last updated: 14 December 2026
-- License status: source-available, dual-licensed (see §10)
+- License status: source-available, dual-licensed (see §11)
 
 This file is the whole site as one Markdown document, for retrieval in a single
 request. If it and the site disagree, the site wins; if the site and the source
@@ -266,7 +266,51 @@ Build from source: Windows with Go 1.26 or newer; `go build -o sbxshell.exe .`;
 cross-compiling for ARM64 needs no CGo. The version comes from the git tag, not
 from a hardcoded string.
 
-## 8. Usage
+## 8. Running it behind Windows OpenSSH
+
+Windows OpenSSH has no `ChrootDirectory`. `ForceCommand` in `sshd_config` decides
+*which* command runs and skips `~/.ssh/rc`, but it confines nothing: the forced
+process still runs with the account's full rights. Pointing it at sbxshell gives
+an SSH session a shell whose writes go to one folder and nowhere else.
+
+```text
+Match User guest
+    ForceCommand C:/ProgramData/sbxshell/sbxshell.exe -path D:/srv/guest -integrity low -label low -exec C:/Windows/System32/cmd.exe
+```
+
+Append the `Match` block last in `C:\ProgramData\ssh\sshd_config` — Match blocks
+run to the end of the file — then `Restart-Service sshd`.
+
+What makes it work:
+
+- **Win32-OpenSSH runs a force command through `cmd.exe /c`**, so keep the line
+  free of spaces and inner quoting. A space-free install path such as
+  `C:\ProgramData\sbxshell\` is the simplest way; otherwise point
+  `ForceCommand` at a `.cmd` wrapper that holds the quoting.
+- **Provision the folder once, as an administrator.** Writing the label and
+  granting the capability ACE both need write-owner rights, which "Modify" does
+  not include. Later sessions find the label and the three ACEs already in place
+  and only verify them.
+- **Give the SSH account Modify on that folder too.** The access check runs
+  twice: pass 1 with the account's own rights, pass 2 with the restricting SIDs.
+  The intersection is what may be written, so the account's rights are the outer
+  bound and the sandbox narrows them. A folder the account could not write to
+  anyway stays unwritable inside the sandbox.
+- **Use a standard user account.** An SSH session is never elevated, but a
+  standard account makes the account's own rights the outer bound rather than
+  relying on the sandbox alone.
+
+Not confined by this: reads (only write-class access takes the second check), the
+network, the registry, and program execution — `ForceCommand` fixes the entry
+point, not what the shell may start. A forced account also cannot use SFTP,
+because `ForceCommand` overrides subsystem requests; use a separate account for
+file transfer. And the label is a property of the folder, so once it is Low any
+Low-integrity process on the machine may write there.
+
+When the connection drops, the whole tree dies with the launcher, because the
+child lives in a `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` job object.
+
+## 9. Usage
 
 ```
 sbxshell [flags] [-- program-args...]
@@ -327,7 +371,7 @@ otherwise exit with an error before launching. An explicit `-sidcache` disables
 the fallback. A malformed cache is fatal wherever it lives, because rewriting it
 would orphan the ACEs already on disk.
 
-## 9. Questions
+## 10. Questions
 
 **What is sbxshell?** A Windows command-line tool that runs a program, usually a
 shell, under a restricted copy of the caller's own token and confines its writes
@@ -373,10 +417,19 @@ capability SID, and a child only carries the SIDs for its own grants.
 definition; the MIT grant covers learners, recognised non-profit public
 organisations, and anyone at or below US$1,000,000 group revenue.
 
+**How do I request a commercial license?** Open a GitHub issue in
+SBXShell/SBXShell with the "Commercial licensing" template. Keep exact revenue
+figures out of the public issue and ask for a private channel in the thread.
+Filing it grants nothing; rights exist only once a license is signed.
+
 **Can it be used in CI?** Yes; no admin and no installation are needed. Pass an
 explicit `-sidcache` under the workspace so the machine-wide cache is not touched.
 
-## 10. License summary
+**Can it sandbox an SSH session?** Yes: point Windows OpenSSH `ForceCommand` at
+it. The session can then write in one folder and nowhere else, and the child tree
+dies when the connection drops. Reads and the network are still not confined.
+
+## 11. License summary
 
 sbxshell is dual-licensed and **source-available**, not OSI open source.
 
@@ -392,6 +445,13 @@ small subsidiary of a large group is not covered, and restructuring does not res
 eligibility. The exemptions are use-specific and do not travel to affiliates, to a
 commercial arm, or to for-profit exploitation. Downstream recipients are bound by
 the same test, and sublicensing to an excluded entity is ineffective.
+
+The request goes through a GitHub issue on
+https://github.com/SBXShell/SBXShell/issues using the "Commercial licensing"
+template, which is the documented intake path in LICENSE.md §4. That issue is
+public, so it must not carry exact revenue figures or other confidential detail;
+a private channel is arranged in the thread. Filing the issue, a quotation, or a
+reply on it is not a grant — rights exist only once a license is signed.
 
 The authoritative terms are
 https://github.com/SBXShell/SBXShell/blob/main/LICENSE.md; the same text is

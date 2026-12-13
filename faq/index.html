@@ -106,6 +106,11 @@
           "@type": "Question",
           "name": "Can sbxshell be used in CI?",
           "acceptedAnswer": { "@type": "Answer", "text": "Yes. It needs no administrator and no installation, so any Windows runner that can write to its workspace can use it. Pass an explicit -sidcache under the workspace so the machine-wide cache is not touched." }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I sandbox an SSH session with it?",
+          "acceptedAnswer": { "@type": "Answer", "text": "Yes, on Windows OpenSSH. Windows has no ChrootDirectory; point ForceCommand in sshd_config at sbxshell and the session can write in one folder and nowhere else, while ForceCommand keeps ignoring whatever command the client asks for. Reads, the network and program execution are still not confined, the label is a property of the folder rather than of the session, and a forced account cannot use SFTP." }
         }
       ]
     },
@@ -278,6 +283,19 @@
       </p>
     </section>
 
+    <section>
+      <h2>Can I sandbox an SSH session with it?</h2>
+      <p class="prose">
+        Yes, on Windows OpenSSH. Windows has no <code>ChrootDirectory</code>; point
+        <code>ForceCommand</code> in <code>sshd_config</code> at sbxshell and the session can write
+        in one folder and nowhere else, while <code>ForceCommand</code> keeps ignoring whatever
+        command the client asks for. Reads and the network are still not confined, and the label is
+        a property of the folder rather than of the session. The full recipe, including the
+        <code>sshd_config</code> block and the one-time admin step, is on
+        <a href="/openssh/">OpenSSH and ForceCommand</a>.
+      </p>
+    </section>
+
     <p class="height-note">
       Describes sbxshell 0.1.x. Anything not answered here is probably in
       <a href="https://github.com/SBXShell/SBXShell/blob/main/USAGE.md">USAGE.md</a>,
@@ -300,6 +318,7 @@
           <li><a href="/how-it-works/">How it works</a></li>
           <li><a href="/limits/">Limits and threat model</a></li>
           <li><a href="/compare/">Compare with other mechanisms</a></li>
+          <li><a href="/openssh/">OpenSSH and ForceCommand</a></li>
           <li><a href="/install/">Install and build</a></li>
           <li><a href="/faq/">FAQ</a></li>
           <li><a href="/license/">License</a></li>

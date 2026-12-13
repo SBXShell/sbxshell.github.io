@@ -26,12 +26,13 @@ index.html            /                      what sbxshell is, the three layers,
 how-it-works/         /how-it-works/          the mechanism, step by step, with the SDDL
 limits/               /limits/                threat model and every caveat worth knowing
 compare/              /compare/               vs Windows Sandbox, AppContainer, WDAC, Sandboxie, VMs
+openssh/              /openssh/               the Windows OpenSSH ForceCommand recipe
 install/              /install/               download, verify, build, configure, undo
 faq/                  /faq/                   short self-contained answers
 license/              /license/               who the dual license covers
 404.html              any missing path        GitHub Pages serves this for unknown paths
 robots.txt            /robots.txt             crawl policy, sitemap pointer
-sitemap.xml           /sitemap.xml            the seven pages, with lastmod
+sitemap.xml           /sitemap.xml            the eight pages, with lastmod
 llms.txt              /llms.txt               curated map for language models
 llms-full.txt         /llms-full.txt          the whole site as one Markdown document
 site.webmanifest      /site.webmanifest       name, icons, theme colour
@@ -72,7 +73,9 @@ site-wide edit, not a one-line change.
    is credible.
 5. **License framing is exact.** sbxshell is *source-available, dual-licensed*. Never "open
    source". The eligibility text on `/license/` mirrors `LICENSE.md` §1–§5 and must not be
-   weakened or generalised.
+   weakened or generalised. The commercial-licensing intake is a **GitHub issue** using the
+   `commercial-licensing` template in the main repository — never print an email address, and
+   never promise that filing the issue grants anything.
 6. **No dates that drift.** Every page's colophon says "Last updated 14 December 2026". When you
    change a page meaningfully, update that date and the sitemap `<lastmod>`.
 
@@ -81,7 +84,7 @@ site-wide edit, not a one-line change.
 When the version changes, update all of these in the same commit:
 
 - [ ] `softwareVersion` in the `SoftwareApplication` JSON-LD on `index.html`
-- [ ] "Describes sbxshell 0.1.x" in the colophon of **all eight** pages (including `404.html`)
+- [ ] "Describes sbxshell 0.1.x" in the colophon of **all nine** pages (including `404.html`)
 - [ ] "Last updated <date>" on all pages, and the `<lastmod>` values in `sitemap.xml`
 - [ ] `version described` and `last updated` in the header block of `llms-full.txt`
 - [ ] Any command line that shows a version, e.g. the `sbxshell -version` example on `/install/`
@@ -129,10 +132,10 @@ and the SVG is used only for the `<link rel="icon">` and the manifest.
 
 ## Known issues
 
-- `LICENSE.md` in the main repository still carries a placeholder contact address
-  (`licensing@example.com`). This site links to `LICENSE.md §4` for the commercial-licensing
-  contact rather than printing an address, so the site does not publish a fake one — but the
-  placeholder must be replaced before the site is promoted anywhere.
+- None. The `LICENSE.md` placeholder address that used to be listed here is gone: commercial
+  licensing inquiries now go through the
+  [Commercial licensing issue template](https://github.com/SBXShell/SBXShell/issues/new?template=commercial-licensing.yml),
+  which is documented in `LICENSE.md` §4, on `/license/` and in the main repository's README.
 
 ## License
 

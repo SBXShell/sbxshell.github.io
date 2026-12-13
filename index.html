@@ -234,6 +234,10 @@
         <h3>Build and test sandboxes</h3>
         <p>Give a build step a workspace it can freely write to, and turn every write outside it into an error the tool can see and report.</p>
       </div>
+      <div class="card" style="grid-column:1/-1">
+        <h3>Guest SSH shells</h3>
+        <p>Windows OpenSSH has no <code>ChrootDirectory</code>, and <code>ForceCommand</code> on its own confines nothing. Behind it, sbxshell gives an SSH account a shell that can write in one folder and nowhere else — and no process outlives the connection. <a href="/openssh/">The recipe</a></p>
+      </div>
     </div>
   </section>
 
@@ -286,6 +290,7 @@
           <li><a href="/how-it-works/">How it works</a></li>
           <li><a href="/limits/">Limits and threat model</a></li>
           <li><a href="/compare/">Compare with other mechanisms</a></li>
+          <li><a href="/openssh/">OpenSSH and ForceCommand</a></li>
           <li><a href="/install/">Install and build</a></li>
           <li><a href="/faq/">FAQ</a></li>
           <li><a href="/license/">License</a></li>
